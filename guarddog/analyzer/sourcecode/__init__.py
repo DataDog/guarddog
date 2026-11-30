@@ -89,7 +89,7 @@ for file_name in yara_rule_file_names:
         ECOSYSTEM.EXTENSION if file_name.startswith(EXTENSION_YARA_PREFIX) else None
     )
 
-    with open(os.path.join(current_dir, file_name), "r") as fd:
+    with open(os.path.join(current_dir, file_name), "r", encoding="utf-8") as fd:
         content = fd.read()
 
         # Extract description
