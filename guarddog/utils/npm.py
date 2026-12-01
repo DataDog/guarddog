@@ -110,12 +110,18 @@ def get_matched_versions(
 
     When `exhaustive` is False only the single highest matching version is kept.
     An unparseable range is returned verbatim so it can still be scanned as-is.
+    Unparseable version keys are skipped.
     """
     try:
         spec = NpmSpec(semver_range)
-        result = [Version(m) for m in versions if spec.match(Version(m))]
     except ValueError:
         return {semver_range}
+
+    result = []
+    for version in versions:
+        parsed_version = parse_semver(version)
+        if parsed_version is not None and spec.match(parsed_version):
+            result.append(parsed_version)
 
     if not exhaustive and result:
         result = [sorted(result).pop()]
