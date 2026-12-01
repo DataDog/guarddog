@@ -303,7 +303,7 @@ class PackageScanner:
         if base_dir is not None:
             return self._scan_remote(name, base_dir, version, rules, write_package_info)
 
-        with tempfile.TemporaryDirectory() as tmpdirname:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdirname:
             # Directory to download compressed and uncompressed package
             return self._scan_remote(
                 name, tmpdirname, version, rules, write_package_info
