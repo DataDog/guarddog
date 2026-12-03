@@ -39,15 +39,17 @@ class GoModuleScanner(PackageScanner):
             )
             version = latest_version
 
+        # Both the module path and the version are case-encoded in proxy URLs
+        module_path = escape_module_name(package_name)
+        version_path = escape_module_name(version)
+
         # Most of this logic comes from the NPM package scanner
-        zip_url = f"{GOPROXY_URL}/{escape_module_name(package_name)}/@v/{version}.zip"
+        zip_url = f"{GOPROXY_URL}/{module_path}/@v/{version_path}.zip"
         zip_path = os.path.join(directory, package_name.replace("/", "-") + ".zip")
         unzipped_path = zip_path.removesuffix(".zip")
         self.download_compressed(zip_url, zip_path, unzipped_path)
 
-        version_info_url = (
-            f"{GOPROXY_URL}/{escape_module_name(package_name)}/@v/{version}.info"
-        )
+        version_info_url = f"{GOPROXY_URL}/{module_path}/@v/{version_path}.info"
         log.debug(
             f"Fetching Go module {package_name}@{version}'s info from {version_info_url}..."
         )
@@ -63,6 +65,7 @@ class GoModuleScanner(PackageScanner):
 # > with an exclamation mark followed by the corresponding lower-case letter.
 # > This allows modules example.com/M and example.com/m to both be stored on disk,
 # > since the former is encoded as example.com/!m.
+# The same encoding applies to versions, e.g. v2.15.3-RC.2 is requested as v2.15.3-!r!c.2.
 def escape_module_name(package_name: str) -> str:
     escaped_package_name = ""
 
