@@ -1,50 +1,88 @@
+import json
+import logging
+import os
+import time
 from typing import Optional
 
-from guarddog.analyzer.metadata.typosquatting import TyposquatDetector
+import requests
+
+from guarddog.analyzer.metadata.typosquatting import USER_AGENT, TyposquatDetector
+from guarddog.utils.config import TOP_PACKAGES_CACHE_LOCATION
+
+log = logging.getLogger("guarddog")
+
+_NPMS_URL = "https://api.npms.io/v2/search?q=not:unstable&size=250&from={offset}"
+_TOP_N = 10000
+_PAGE_SIZE = 250
+_CACHE_FILE = "top_npm_packages.json"
+_REFRESH_DAYS = 30
 
 
 class NPMTyposquatDetector(TyposquatDetector):
-    """Detector for typosquatting attacks. Detects if a package name is a typosquat of one of the top 5000 packages.
+    """Detector for typosquatting attacks. Detects if a package name is a typosquat of one of the top 10000 packages.
     Checks for distance one Levenshtein, one-off character swaps, permutations
     around hyphens, and substrings.
 
     Attributes:
-        popular_packages (set): set of top 5000 most popular packages from npm
+        popular_packages (set): set of top 10k most popular packages from npm
     """
 
     def _get_top_packages(self) -> set:
-        """
-        Gets the top 8000 most popular NPM packages.
-        Uses the base class implementation with NPM-specific parameters.
-        """
-        return self._get_top_packages_with_refresh(
-            packages_filename="top_npm_packages.json",
-            popular_packages_url="https://github.com/LeoDog896/npm-rank/releases/download/latest/raw.json",
-            refresh_days=30,
+        resources_dir = TOP_PACKAGES_CACHE_LOCATION or os.path.abspath(
+            os.path.join(os.path.dirname(__file__), "../resources")
         )
+        cache_path = os.path.join(resources_dir, _CACHE_FILE)
+        cache = self._load_cache_file(cache_path)
 
-    def _extract_package_names(self, data: dict | list | None) -> list | None:
+        if not self._cache_is_expired(cache, days=_REFRESH_DAYS):
+            packages = (cache or {}).get("packages") or []
+            return set(packages)
+
+        packages = self._fetch_from_npms()
+        if packages:
+            with open(cache_path, "w+") as f:
+                json.dump(
+                    {"downloaded_timestamp": int(time.time()), "packages": packages},
+                    f,
+                    ensure_ascii=False,
+                    indent=4,
+                )
+            return set(packages)
+
+        # Fall back to stale cache rather than returning empty
+        packages = (cache or {}).get("packages") or []
+        return set(packages)
+
+    def _fetch_from_npms(self) -> list:
         """
-        Extract package names from NPM data structure.
-
-        Network response format: [{"name": "package-name", ...}, ...]
-        Local file format: ["package-name", "package-name", ...]
-
-        This method handles both formats and limits to top 8000 packages.
+        Returns the top _TOP_N packages from npms.io, or an empty list if any page
+        fails or fewer than _TOP_N packages are returned, so that a partial result
+        never overwrites the cache.
         """
-        if data is None:
-            return None
+        packages = []
+        for offset in range(0, _TOP_N, _PAGE_SIZE):
+            try:
+                resp = requests.get(
+                    _NPMS_URL.format(offset=offset),
+                    headers={"User-Agent": USER_AGENT},
+                    timeout=30,
+                )
+                resp.raise_for_status()
+                batch = [obj["package"]["name"] for obj in resp.json()["results"]]
+            except Exception as e:
+                log.warning(f"Failed to fetch npm top packages from npms.io: {e}")
+                return []
+            packages.extend(batch)
+            if len(batch) < _PAGE_SIZE:
+                break
 
-        # If data is already a list of strings (local file format)
-        if isinstance(data, list) and len(data) > 0:
-            if isinstance(data[0], str):
-                return data
-
-            # If data is list of dicts (network response format)
-            if isinstance(data[0], dict) and "name" in data[0]:
-                return [item["name"] for item in data[0:8000]]
-
-        return None
+        if len(packages) < _TOP_N:
+            log.warning(
+                f"npms.io returned only {len(packages)} of {_TOP_N} npm top packages, "
+                "keeping the cached list"
+            )
+            return []
+        return packages[:_TOP_N]
 
     def detect(
         self,
