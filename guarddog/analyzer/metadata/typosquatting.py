@@ -1,4 +1,5 @@
 import abc
+import importlib.metadata
 import json
 import logging
 import os
@@ -13,6 +14,18 @@ from guarddog.analyzer.metadata.detector import Detector
 from guarddog.utils.config import TOP_PACKAGES_CACHE_LOCATION
 
 log = logging.getLogger("guarddog")
+
+
+def _get_user_agent() -> str:
+    try:
+        return f"guarddog/{importlib.metadata.version('guarddog')}"
+    except importlib.metadata.PackageNotFoundError:
+        # Running from a source checkout that isn't installed
+        return "guarddog"
+
+
+# User-Agent sent when downloading top packages lists
+USER_AGENT = _get_user_agent()
 
 
 class TyposquatDetector(Detector):

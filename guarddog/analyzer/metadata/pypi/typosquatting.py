@@ -8,7 +8,7 @@ from typing import Optional
 import packaging.utils
 import requests
 
-from guarddog.analyzer.metadata.typosquatting import TyposquatDetector
+from guarddog.analyzer.metadata.typosquatting import USER_AGENT, TyposquatDetector
 from guarddog.utils.config import TOP_PACKAGES_CACHE_LOCATION
 
 log = logging.getLogger("guarddog")
@@ -56,7 +56,14 @@ class PypiTyposquatDetector(TyposquatDetector):
         return set(map(self._canonicalize_name, packages))
 
     def _fetch_from_clickhouse(self) -> list:
-        last_month = (datetime.now() - timedelta(days=32)).strftime("%Y-%m-01")
+        """
+        Returns the top _TOP_N packages by downloads over the last full calendar month,
+        or an empty list if the query fails or returns fewer than _TOP_N packages, so
+        that a partial result never overwrites the cache.
+        """
+        last_month = (datetime.now().replace(day=1) - timedelta(days=1)).strftime(
+            "%Y-%m-01"
+        )
         sql = (
             f"SELECT SUM(count) AS download_count, project "
             f"FROM pypi.pypi_downloads_per_month "
@@ -69,24 +76,22 @@ class PypiTyposquatDetector(TyposquatDetector):
                 _CLICKHOUSE_URL,
                 params={"user": "demo", "default_format": "JSON"},
                 data=sql.encode("utf-8"),
-                headers={"User-Agent": "guarddog/1.0"},
+                headers={"User-Agent": USER_AGENT},
                 timeout=30,
             )
             resp.raise_for_status()
-            return [row["project"] for row in resp.json().get("data", [])]
+            packages = [row["project"] for row in resp.json()["data"]]
         except Exception as e:
             log.warning(f"Failed to fetch PyPI top packages from ClickHouse: {e}")
             return []
 
-    def _extract_package_names(self, data: dict | list | None) -> list | None:
-        if data is None:
-            return None
-
-        # Local cache format: list of strings
-        if isinstance(data, list) and len(data) > 0 and isinstance(data[0], str):
-            return data
-
-        return None
+        if len(packages) < _TOP_N:
+            log.warning(
+                f"ClickHouse returned only {len(packages)} of {_TOP_N} PyPI top packages, "
+                "keeping the cached list"
+            )
+            return []
+        return packages
 
     @staticmethod
     def _canonicalize_name(package_name: str) -> str:

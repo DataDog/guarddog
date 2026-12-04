@@ -1,12 +1,15 @@
 import json
+import logging
 import os
 import time
 from typing import Optional
 
 import requests
 
-from guarddog.analyzer.metadata.typosquatting import TyposquatDetector
+from guarddog.analyzer.metadata.typosquatting import USER_AGENT, TyposquatDetector
 from guarddog.utils.config import TOP_PACKAGES_CACHE_LOCATION
+
+log = logging.getLogger("guarddog")
 
 _NPMS_URL = "https://api.npms.io/v2/search?q=not:unstable&size=250&from={offset}"
 _TOP_N = 10000
@@ -51,33 +54,35 @@ class NPMTyposquatDetector(TyposquatDetector):
         return set(packages)
 
     def _fetch_from_npms(self) -> list:
+        """
+        Returns the top _TOP_N packages from npms.io, or an empty list if any page
+        fails or fewer than _TOP_N packages are returned, so that a partial result
+        never overwrites the cache.
+        """
         packages = []
         for offset in range(0, _TOP_N, _PAGE_SIZE):
             try:
                 resp = requests.get(
                     _NPMS_URL.format(offset=offset),
-                    headers={"User-Agent": "guarddog/1.0"},
+                    headers={"User-Agent": USER_AGENT},
                     timeout=30,
                 )
                 resp.raise_for_status()
-                data = resp.json()
-            except Exception:
-                break
-            batch = [obj["package"]["name"] for obj in data.get("results", [])]
+                batch = [obj["package"]["name"] for obj in resp.json()["results"]]
+            except Exception as e:
+                log.warning(f"Failed to fetch npm top packages from npms.io: {e}")
+                return []
             packages.extend(batch)
             if len(batch) < _PAGE_SIZE:
                 break
+
+        if len(packages) < _TOP_N:
+            log.warning(
+                f"npms.io returned only {len(packages)} of {_TOP_N} npm top packages, "
+                "keeping the cached list"
+            )
+            return []
         return packages[:_TOP_N]
-
-    def _extract_package_names(self, data: dict | list | None) -> list | None:
-        if data is None:
-            return None
-
-        # Local cache format: list of strings
-        if isinstance(data, list) and len(data) > 0 and isinstance(data[0], str):
-            return data
-
-        return None
 
     def detect(
         self,
