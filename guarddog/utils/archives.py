@@ -42,6 +42,7 @@ def is_supported_archive(path: str) -> bool:
 
 _ZIP_LOCAL_FILE_HEADER = b"PK\x03\x04"
 _ZIP_EOCD_RECORD = b"PK\x05\x06"
+_ZIP_CENTRAL_DIRECTORY = b"PK\x01\x02"
 _ZIP_EOCD_SIZE = 22
 
 
@@ -109,16 +110,22 @@ def _member_data_ranges(f, members: list[zipfile.ZipInfo]) -> list[tuple[int, in
 def _could_be_eocd(data: bytes, pos: int) -> bool:
     """
     Report whether the EOCD signature at ``pos`` starts a record that a parser
-    could follow: its central directory must lie before it. ZIP64 markers
-    defer the real values to a ZIP64 record, so they are always accepted.
+    could follow. Readers find the central directory either at the record's
+    offset field or at ``pos`` minus its size field (CPython's zipfile does the
+    latter), so the record is usable if a central directory header sits at
+    either place. A record for an empty archive (size 0) and ZIP64 markers,
+    which defer the real values to a ZIP64 record, are always counted.
     """
     record = data[pos : pos + _ZIP_EOCD_SIZE]
     if len(record) < _ZIP_EOCD_SIZE:
         return False
     cd_size, cd_offset = struct.unpack("<II", record[12:20])
-    if cd_size == 0xFFFFFFFF or cd_offset == 0xFFFFFFFF:
+    if cd_size == 0 or cd_size == 0xFFFFFFFF or cd_offset == 0xFFFFFFFF:
         return True
-    return cd_offset + cd_size <= pos
+    for cd_start in (cd_offset, pos - cd_size):
+        if 0 <= cd_start and data[cd_start : cd_start + 4] == _ZIP_CENTRAL_DIRECTORY:
+            return True
+    return False
 
 
 def _count_eocd_records(f, members: list[zipfile.ZipInfo]) -> int:
@@ -127,7 +134,7 @@ def _count_eocd_records(f, members: list[zipfile.ZipInfo]) -> int:
 
     Compressed member data can contain the 4-byte EOCD signature by chance
     (large wheels such as torch do), so a signature inside a member's data only
-    counts if it parses as a record whose central directory lies before it.
+    counts if a central directory header sits where a reader would look for it.
     """
     data_ranges = _member_data_ranges(f, members)
     f.seek(0)
