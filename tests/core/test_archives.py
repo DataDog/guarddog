@@ -1,4 +1,5 @@
 import binascii
+import io
 import os
 import struct
 import zipfile
@@ -188,6 +189,73 @@ def test_duplicate_eocd_rejected(tmp_path):
 
     with zipfile.ZipFile(str(archive)) as zf:
         assert zf.namelist() == list(_WHL_MEMBERS)
+
+    with pytest.raises(ValueError, match="parser anomaly"):
+        safe_extract(str(archive), str(tmp_path / "out"))
+
+
+def test_eocd_signature_inside_member_data_allowed(tmp_path):
+    # Compressed member data can contain the EOCD signature by chance (#949).
+    # Read as a record, such a match points at no central directory header, so
+    # no parser can use it and the archive must still extract.
+    chance_match = b"PK\x05\x06" + struct.pack(
+        "<HHHHIIH", 0x1234, 0x5678, 0x9ABC, 0xDEF0, 0x0F0F0F0F, 0x27000000, 0x7531
+    )
+    members = dict(_WHL_MEMBERS)
+    members["pkg/data.bin"] = b"\x8e\x01" + chance_match + b"\x42" * 64
+    archive = tmp_path / "chance-eocd-1.0-py3-none-any.whl"
+    archive.write_bytes(_build_zip(members))
+
+    out = tmp_path / "out"
+    out.mkdir()
+    safe_extract(str(archive), str(out))
+    assert (out / "pkg" / "data.bin").read_bytes() == members["pkg/data.bin"]
+
+
+def test_plausible_eocd_inside_member_data_rejected(tmp_path):
+    # A record inside member data that does parse (its central directory lies
+    # before it) is still a second EOCD that a parser could latch onto.
+    members = dict(_WHL_MEMBERS)
+    members["pkg/data.bin"] = b"PK\x05\x06" + b"\x00" * 18
+    archive = tmp_path / "member-eocd-1.0-py3-none-any.whl"
+    archive.write_bytes(_build_zip(members))
+
+    with pytest.raises(ValueError, match="parser anomaly"):
+        safe_extract(str(archive), str(tmp_path / "out"))
+
+
+def test_eocd_with_bogus_offset_inside_member_data_rejected(tmp_path):
+    # A crafted record inside a stored member can set its central directory
+    # offset field to garbage: zipfile still reads the directory at the record's
+    # position minus its size field, so the record must still count.
+    first, member = "pkg/__init__.py", "pkg/data.bin"
+    base = (30 + len(first)) + (30 + len(member))
+    name, data = b"pkg/hidden.py", b"print('hidden')\n"
+    crc = binascii.crc32(data) & 0xFFFFFFFF
+    sizes = (crc, len(data), len(data), len(name), 0)
+    local = (
+        b"PK\x03\x04"
+        + struct.pack("<HHHHHIIIHH", 20, 0, 0, 0, 0x21, *sizes)
+        + name
+        + data
+    )
+    cd_size = 46 + len(name)
+    cd_offset_field = 0x7FFFFFFF
+    eocd_pos = base + len(local) + cd_size
+    shift = eocd_pos - cd_size - cd_offset_field
+    central = b"PK\x01\x02" + struct.pack(
+        "<HHHHHHIIIHHHHHII", 20, 20, 0, 0, 0, 0x21, *sizes, 0, 0, 0, 0, base - shift
+    )
+    eocd = b"PK\x05\x06" + struct.pack(
+        "<HHHHIIH", 0, 0, 1, 1, cd_size, cd_offset_field, 0
+    )
+    archive = tmp_path / "bogus-offset-eocd-1.0-py3-none-any.whl"
+    archive.write_bytes(_build_zip({first: b"", member: local + central + name + eocd}))
+
+    with zipfile.ZipFile(str(archive)) as zf:
+        assert zf.namelist() == [first, member]
+    with zipfile.ZipFile(io.BytesIO(archive.read_bytes()[: eocd_pos + 22])) as zf:
+        assert zf.namelist() == ["pkg/hidden.py"]
 
     with pytest.raises(ValueError, match="parser anomaly"):
         safe_extract(str(archive), str(tmp_path / "out"))

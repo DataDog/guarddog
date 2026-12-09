@@ -42,6 +42,8 @@ def is_supported_archive(path: str) -> bool:
 
 _ZIP_LOCAL_FILE_HEADER = b"PK\x03\x04"
 _ZIP_EOCD_RECORD = b"PK\x05\x06"
+_ZIP_CENTRAL_DIRECTORY = b"PK\x01\x02"
+_ZIP_EOCD_SIZE = 22
 
 
 def _count_local_file_headers(path: str, known_sizes: dict[int, int]) -> int:
@@ -88,6 +90,68 @@ def _count_local_file_headers(path: str, known_sizes: dict[int, int]) -> int:
     return count
 
 
+def _member_data_ranges(f, members: list[zipfile.ZipInfo]) -> list[tuple[int, int]]:
+    """
+    Return the (start, end) file offsets of each member's compressed data, as
+    described by the central directory and the member's local file header.
+    """
+    ranges = []
+    for info in members:
+        f.seek(info.header_offset)
+        header = f.read(30)
+        if len(header) < 30 or header[:4] != _ZIP_LOCAL_FILE_HEADER:
+            continue
+        name_len, extra_len = struct.unpack("<HH", header[26:30])
+        start = info.header_offset + 30 + name_len + extra_len
+        ranges.append((start, start + info.compress_size))
+    return ranges
+
+
+def _could_be_eocd(data: bytes, pos: int) -> bool:
+    """
+    Report whether the EOCD signature at ``pos`` starts a record that a parser
+    could follow. Readers find the central directory either at the record's
+    offset field or at ``pos`` minus its size field (CPython's zipfile does the
+    latter), so the record is usable if a central directory header sits at
+    either place. A record for an empty archive (size 0) and ZIP64 markers,
+    which defer the real values to a ZIP64 record, are always counted.
+    """
+    record = data[pos : pos + _ZIP_EOCD_SIZE]
+    if len(record) < _ZIP_EOCD_SIZE:
+        return False
+    cd_size, cd_offset = struct.unpack("<II", record[12:20])
+    if cd_size == 0 or cd_size == 0xFFFFFFFF or cd_offset == 0xFFFFFFFF:
+        return True
+    for cd_start in (cd_offset, pos - cd_size):
+        if 0 <= cd_start and data[cd_start : cd_start + 4] == _ZIP_CENTRAL_DIRECTORY:
+            return True
+    return False
+
+
+def _count_eocd_records(f, members: list[zipfile.ZipInfo]) -> int:
+    """
+    Count the End-Of-Central-Directory records in the archive.
+
+    Compressed member data can contain the 4-byte EOCD signature by chance
+    (large wheels such as torch do), so a signature inside a member's data only
+    counts if a central directory header sits where a reader would look for it.
+    """
+    data_ranges = _member_data_ranges(f, members)
+    f.seek(0)
+    data = f.read()
+    count = 0
+    pos = data.find(_ZIP_EOCD_RECORD)
+    while pos != -1:
+        in_member_data = any(
+            start <= pos and pos + len(_ZIP_EOCD_RECORD) <= end
+            for start, end in data_ranges
+        )
+        if not in_member_data or _could_be_eocd(data, pos):
+            count += 1
+        pos = data.find(_ZIP_EOCD_RECORD, pos + 1)
+    return count
+
+
 def _assert_zip_fully_enumerated(
     source_archive: str, members: list[zipfile.ZipInfo]
 ) -> None:
@@ -105,7 +169,7 @@ def _assert_zip_fully_enumerated(
     your ZIP".
     """
     with open(source_archive, "rb") as f:
-        if f.read().count(_ZIP_EOCD_RECORD) > 1:
+        if _count_eocd_records(f, members) > 1:
             raise ValueError(
                 "archive parser anomaly: multiple End-Of-Central-Directory records "
                 "(possible scan evasion via duplicate EOCD)"
