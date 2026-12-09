@@ -193,6 +193,36 @@ def test_duplicate_eocd_rejected(tmp_path):
         safe_extract(str(archive), str(tmp_path / "out"))
 
 
+def test_eocd_signature_inside_member_data_allowed(tmp_path):
+    # Compressed member data can contain the EOCD signature by chance (#949).
+    # Read as a record, such a match points at a central directory past the end
+    # of the file, so no parser can use it and the archive must still extract.
+    chance_match = b"PK\x05\x06" + struct.pack(
+        "<HHHHIIH", 0x1234, 0x5678, 0x9ABC, 0xDEF0, 0x0F0F0F0F, 0x27000000, 0x7531
+    )
+    members = dict(_WHL_MEMBERS)
+    members["pkg/data.bin"] = b"\x8e\x01" + chance_match + b"\x42" * 64
+    archive = tmp_path / "chance-eocd-1.0-py3-none-any.whl"
+    archive.write_bytes(_build_zip(members))
+
+    out = tmp_path / "out"
+    out.mkdir()
+    safe_extract(str(archive), str(out))
+    assert (out / "pkg" / "data.bin").read_bytes() == members["pkg/data.bin"]
+
+
+def test_plausible_eocd_inside_member_data_rejected(tmp_path):
+    # A record inside member data that does parse (its central directory lies
+    # before it) is still a second EOCD that a parser could latch onto.
+    members = dict(_WHL_MEMBERS)
+    members["pkg/data.bin"] = b"PK\x05\x06" + b"\x00" * 18
+    archive = tmp_path / "member-eocd-1.0-py3-none-any.whl"
+    archive.write_bytes(_build_zip(members))
+
+    with pytest.raises(ValueError, match="parser anomaly"):
+        safe_extract(str(archive), str(tmp_path / "out"))
+
+
 def test_cd_size_zero_with_data_descriptor_rejected(tmp_path):
     # Same EOCD differential as above, but the first local header uses a data
     # descriptor (general-purpose bit 3, sizes deferred to a trailing record).
