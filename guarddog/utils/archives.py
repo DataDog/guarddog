@@ -1,6 +1,7 @@
 import logging
 import os
 import pathlib
+import re
 import stat
 import struct
 import zipfile
@@ -42,6 +43,13 @@ def is_supported_archive(path: str) -> bool:
 
 _ZIP_LOCAL_FILE_HEADER = b"PK\x03\x04"
 _ZIP_EOCD_RECORD = b"PK\x05\x06"
+_ZIP_EOCD_SIZE = 22
+# Chance matches of the signature are rare (about one per 4 GiB of data), so more
+# than this many are not chance. This also bounds the work on a crafted archive.
+_ZIP_MAX_EOCD_SIGNATURES = 10
+_ZIP_CENTRAL_DIRECTORY_HEADER = b"PK\x01\x02"
+_ZIP64_EOCD_LOCATOR = b"PK\x06\x07"
+_ZIP64_EOCD_LOCATOR_SIZE = 20
 
 
 def _count_local_file_headers(path: str, known_sizes: dict[int, int]) -> int:
@@ -88,6 +96,90 @@ def _count_local_file_headers(path: str, known_sizes: dict[int, int]) -> int:
     return count
 
 
+def _is_usable_eocd(data: bytes, pos: int) -> bool:
+    """
+    Report whether a ZIP reader could use the EOCD signature at ``pos``.
+
+    The signature is only 4 bytes, so large archives also contain it by chance in
+    their compressed data. Read as a record, such a match leads nowhere.
+    """
+    record = data[pos : pos + _ZIP_EOCD_SIZE]
+    if len(record) < _ZIP_EOCD_SIZE:
+        return False
+    disk, cd_disk, disk_entries, entries, cd_size, cd_offset = struct.unpack(
+        "<HHHHII", record[4:20]
+    )
+
+    # An empty archive has no central directory to check for.
+    if 0 in (disk_entries, entries, cd_size):
+        return True
+
+    # A ZIP64 record holds the real values. Readers look for it when a field is
+    # at its maximum; zipfile does whenever a locator precedes the EOCD record.
+    if 0xFFFF in (disk, cd_disk, disk_entries, entries):
+        return True
+    if 0xFFFFFFFF in (cd_size, cd_offset):
+        return True
+    locator = pos - _ZIP64_EOCD_LOCATOR_SIZE
+    if locator >= 0 and data.startswith(_ZIP64_EOCD_LOCATOR, locator):
+        return True
+
+    # Readers find the central directory at the recorded offset, or right before
+    # the EOCD record (zipfile does the latter).
+    return any(
+        start >= 0 and data.startswith(_ZIP_CENTRAL_DIRECTORY_HEADER, start)
+        for start in (cd_offset, pos - cd_size)
+    )
+
+
+def _agreed_data_ranges(
+    data: bytes, members: list[zipfile.ZipInfo]
+) -> list[tuple[int, int]]:
+    """
+    Return the (start, end) offsets of the members' data, as far as every reader
+    agrees on them: walk the local file headers from the start of the archive, as
+    a streaming reader does, for as long as the central directory confirms them.
+    """
+    sizes = {info.header_offset: info.compress_size for info in members}
+    ranges = []
+    offset = 0
+    while data.startswith(_ZIP_LOCAL_FILE_HEADER, offset):
+        header = data[offset : offset + 30]
+        if len(header) < 30:
+            break
+        flags, _, _, _, _, compressed_size, _, name_len, extra_len = struct.unpack(
+            "<HHHHIIIHH", header[6:30]
+        )
+        # Bit 3 defers the size to a data descriptor after the member's data.
+        if flags & 0x08 or sizes.get(offset) != compressed_size:
+            break
+        start = offset + 30 + name_len + extra_len
+        offset = start + compressed_size
+        ranges.append((start, offset))
+    return ranges
+
+
+def _has_multiple_eocd(data: bytes, members: list[zipfile.ZipInfo]) -> bool:
+    """
+    Report whether more than one EOCD record is present. A signature inside a
+    member's data only counts if a reader could use it.
+    """
+    count = data.count(_ZIP_EOCD_RECORD)
+    if count <= 1:
+        return False
+    if count > _ZIP_MAX_EOCD_SIGNATURES:
+        return True
+    ranges = _agreed_data_ranges(data, members)
+    records = 0
+    for match in re.finditer(re.escape(_ZIP_EOCD_RECORD), data):
+        in_member_data = any(
+            start <= match.start() and match.end() <= end for start, end in ranges
+        )
+        if not in_member_data or _is_usable_eocd(data, match.start()):
+            records += 1
+    return records > 1
+
+
 def _assert_zip_fully_enumerated(
     source_archive: str, members: list[zipfile.ZipInfo]
 ) -> None:
@@ -98,14 +190,15 @@ def _assert_zip_fully_enumerated(
     local file headers. Raises if the local file headers expose more members
     than zipfile enumerated from the central directory, or if a second EOCD
     record is present (which can redirect naive parsers to a different central
-    directory than the one validated here).
+    directory than the one validated here). An EOCD signature that occurs by
+    chance in a member's data is not a second record.
 
     See https://github.com/DataDog/guarddog/issues/780 and the ZIP
     parser-differential class described in USENIX Security 2025, "My ZIP isn't
     your ZIP".
     """
     with open(source_archive, "rb") as f:
-        if f.read().count(_ZIP_EOCD_RECORD) > 1:
+        if _has_multiple_eocd(f.read(), members):
             raise ValueError(
                 "archive parser anomaly: multiple End-Of-Central-Directory records "
                 "(possible scan evasion via duplicate EOCD)"
