@@ -131,6 +131,41 @@ class TestNPMMetadataMismatch:
         assert result is False
         assert description == "No differences found"
 
+    def test_definitelytyped_versioned_package_root(self, tmp_path, npm_package_info):
+        """Some DefinitelyTyped tarballs add the version to the root name."""
+        package_info = deepcopy(npm_package_info)
+        package_info["name"] = "@types/node"
+        package_info["versions"][self.target_version]["name"] = "@types/node"
+        package_manifest = deepcopy(package_info["versions"][self.target_version])
+
+        package_root = tmp_path / "node v22.20"
+        package_root.mkdir()
+        (package_root / "package.json").write_text(json.dumps(package_manifest))
+
+        result, description = self.mismatch_detector.detect(
+            package_info,
+            path=str(tmp_path),
+            name="@types/node",
+            version=self.target_version,
+        )
+
+        assert result is False
+        assert description == "No differences found"
+
+    def test_ambiguous_package_root(self, tmp_path, npm_package_info):
+        """Without a known root, several top-level directories are not guessed."""
+        for name in ("one", "two"):
+            (tmp_path / name).mkdir()
+            (tmp_path / name / "package.json").write_text("{}")
+
+        with pytest.raises(FileNotFoundError):
+            self.mismatch_detector.detect(
+                npm_package_info,
+                path=str(tmp_path),
+                name="@types/node",
+                version=self.target_version,
+            )
+
 
 class TestNormalizeGitUrl:
     """Unit tests for _normalize_git_url."""

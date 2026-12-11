@@ -19,7 +19,10 @@ def _load_package_manifest(path: str, package_name: Optional[str]) -> Dict[str, 
 
     npm normally stores package contents under ``package/``. DefinitelyTyped
     packages instead use the unscoped package name (for example,
-    ``@types/express`` extracts to ``express/``).
+    ``@types/express`` extracts to ``express/``), sometimes followed by the
+    version (``@types/node`` extracts to ``node v22.20/``). Like npm, which
+    strips the first path component whatever it is called, fall back to the
+    archive's only top-level directory.
     """
     root = Path(path)
     candidates = [root / "package" / "package.json"]
@@ -28,6 +31,14 @@ def _load_package_manifest(path: str, package_name: Optional[str]) -> Dict[str, 
         named_manifest = root / unscoped_name / "package.json"
         if named_manifest not in candidates:
             candidates.append(named_manifest)
+    try:
+        entries = list(root.iterdir())
+    except FileNotFoundError:
+        entries = []
+    if len(entries) == 1 and entries[0].is_dir():
+        single_manifest = entries[0] / "package.json"
+        if single_manifest not in candidates:
+            candidates.append(single_manifest)
 
     for package_json in candidates:
         try:
