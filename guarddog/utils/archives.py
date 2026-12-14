@@ -125,12 +125,17 @@ def _is_usable_eocd(data: bytes, pos: int) -> bool:
         return True
 
     # Readers find the central directory at the recorded offset, or right before
-    # the EOCD record (zipfile does the latter). Some scan forward from one of
-    # those to the first header, to allow for data prepended to the archive (the
-    # Rust zip crate and libarchive do).
+    # the EOCD record (zipfile does the latter).
     starts = [start for start in (cd_offset, pos - cd_size) if start >= 0]
     if any(data.startswith(_ZIP_CENTRAL_DIRECTORY_HEADER, start) for start in starts):
         return True
+    # Some scan forward from one of those to the first header, to allow for data
+    # prepended to the archive (the Rust zip crate and libarchive do). They only
+    # take a record whose central directory is on its own disk, so with equal
+    # disk numbers. A header signature occurs by chance too: without this, a
+    # large archive that holds both signatures would be rejected.
+    if disk != cd_disk:
+        return False
     return data.find(_ZIP_CENTRAL_DIRECTORY_HEADER, min(starts), pos) >= 0
 
 

@@ -202,9 +202,18 @@ def _zip_with_data_member(payload: bytes) -> tuple[bytes, int]:
     return archive, archive.index(b"pkg/data.bin") + len(b"pkg/data.bin")
 
 
-def _eocd(entries: int, cd_size: int, cd_offset: int) -> bytes:
+def _eocd(
+    entries: int,
+    cd_size: int,
+    cd_offset: int,
+    disk: int = 0,
+    cd_disk: int = 0,
+    disk_entries: int | None = None,
+) -> bytes:
+    if disk_entries is None:
+        disk_entries = entries
     return b"PK\x05\x06" + struct.pack(
-        "<HHHHIIH", 0, 0, entries, entries, cd_size, cd_offset, 0
+        "<HHHHIIH", disk, cd_disk, disk_entries, entries, cd_size, cd_offset, 0
     )
 
 
@@ -225,17 +234,28 @@ def _zip64_eocd(entries: int, cd_size: int, cd_offset: int, offset: int) -> byte
 
 
 @pytest.mark.parametrize(
-    "kind", ["fields past the end", "small fields", "after a directory signature"]
+    "kind",
+    [
+        "fields past the end",
+        "small fields",
+        "after a directory signature",
+        "directory on an earlier disk",
+        "directory on a later disk",
+    ],
 )
 def test_chance_eocd_signature_in_member_data_allowed(tmp_path, kind):
     # The signature bytes can occur by chance in a large member (issue #949).
-    # Read as a record, they lead to no central directory header.
+    # Read as a record, no reader finds a central directory through them.
     base = _zip_with_data_member(b"")[1]
     payload = {
         "fields past the end": b"\x8e\x01" + _eocd(0x1111, 0x11111111, 0x11111111),
         "small fields": b"\x8e\x01" + _eocd(0x1111, 5, 3),
         # the header signature is before the places a reader would look from
         "after a directory signature": b"PK\x01\x02" + _eocd(0x1111, 3, base + 1),
+        # a header signature is in reach, but only for a reader that scans forward,
+        # and those want the central directory on the disk of the record
+        "directory on an earlier disk": b"PK\x01\x02" + _eocd(1, 3, base - 1, disk=1),
+        "directory on a later disk": b"PK\x01\x02" + _eocd(1, 3, base - 1, cd_disk=1),
     }[kind] + b"\x42" * 64
     archive = tmp_path / "chance-eocd-1.0-py3-none-any.whl"
     archive.write_bytes(_zip_with_data_member(payload)[0])
@@ -364,9 +384,14 @@ def test_eocd_signature_outside_member_data_rejected(tmp_path):
     "kind",
     [
         "recorded offset",
+        "recorded offset, directory on another disk",
         "before the record",
+        "before the record, directory on another disk",
         "after the recorded offset",
         "after the implied offset",
+        "after the recorded offset, on a later disk",
+        "after the recorded offset, entries on other disks",
+        "after the recorded offset, fewer entries in total",
         "zip64",
         "own directory",
         "empty",
@@ -387,15 +412,31 @@ def test_usable_eocd_in_member_data_rejected(tmp_path, kind):
     # reader could follow to other contents is still a second EOCD.
     base = _zip_with_data_member(b"")[1]
     hidden = _build_zip({"pkg/hidden.py": b"print('hidden')\n"})[:-22]
+    two_hidden = _build_zip({"pkg/hidden.py": b"", "pkg/more.py": b""})[:-22]
     cd_start = hidden.index(b"PK\x01\x02")
     cd_size, cd_offset = len(hidden) - cd_start, base + cd_start
     archive_size = len(_zip_with_data_member(hidden + _eocd(0, 0, 0))[0])
     payload = {
         "recorded offset": hidden + b"\x00" + _eocd(1, cd_size, cd_offset),
         "before the record": hidden + _eocd(1, cd_size, 0x7FFFFFFF),
+        # a reader that takes one of these two places may ignore the disk numbers
+        # (zipfile does)
+        "recorded offset, directory on another disk": hidden
+        + b"\x00"
+        + _eocd(1, cd_size, cd_offset, disk=7, cd_disk=3),
+        "before the record, directory on another disk": hidden
+        + _eocd(1, cd_size, cd_start, disk=7, cd_disk=3),
         # neither field is exact: a reader has to scan forward to the directory
-        "after the recorded offset": hidden + _eocd(1, archive_size + 1, cd_offset - 1),
+        "after the recorded offset": hidden + _eocd(1, archive_size + 1, cd_start),
+        # the scan starts at the earlier of the two places, whichever field is off
         "after the implied offset": hidden + _eocd(1, cd_size + 1, 0x7FFFFFFF),
+        # some versions of the Rust zip crate take these records too (4.6.1 does)
+        "after the recorded offset, on a later disk": hidden
+        + _eocd(1, archive_size + 1, cd_start, disk=1, cd_disk=1),
+        "after the recorded offset, entries on other disks": hidden
+        + _eocd(2, archive_size + 1, cd_start, disk_entries=1),
+        "after the recorded offset, fewer entries in total": two_hidden
+        + _eocd(1, 0x7FFFFFFF, two_hidden.index(b"PK\x01\x02"), disk_entries=2),
         "zip64": hidden + _zip64_eocd(1, cd_size, cd_offset, base + len(hidden)),
         # leads to the outer archive's own central directory, right after it
         "own directory": _eocd(1, 99, base + 22),
