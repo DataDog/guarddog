@@ -125,15 +125,17 @@ def _is_usable_eocd(data: bytes, pos: int) -> bool:
         return True
 
     # Readers find the central directory at the recorded offset, or right before
-    # the EOCD record (zipfile does the latter).
-    return any(
-        start >= 0 and data.startswith(_ZIP_CENTRAL_DIRECTORY_HEADER, start)
-        for start in (cd_offset, pos - cd_size)
-    )
+    # the EOCD record (zipfile does the latter). Some scan forward from one of
+    # those to the first header, to allow for data prepended to the archive (the
+    # Rust zip crate and libarchive do).
+    starts = [start for start in (cd_offset, pos - cd_size) if start >= 0]
+    if any(data.startswith(_ZIP_CENTRAL_DIRECTORY_HEADER, start) for start in starts):
+        return True
+    return data.find(_ZIP_CENTRAL_DIRECTORY_HEADER, min(starts), pos) >= 0
 
 
 def _agreed_data_ranges(
-    data: bytes, members: list[zipfile.ZipInfo]
+    data: bytes, members: list[zipfile.ZipInfo], cd_start: int
 ) -> list[tuple[int, int]]:
     """
     Return the (start, end) offsets of the members' data, as far as every reader
@@ -141,25 +143,31 @@ def _agreed_data_ranges(
     a streaming reader does, for as long as the central directory confirms them.
     """
     sizes = {info.header_offset: info.compress_size for info in members}
+    offsets = sorted(sizes)
     ranges = []
-    offset = 0
-    while data.startswith(_ZIP_LOCAL_FILE_HEADER, offset):
+    end = 0
+    for offset, next_offset in zip(offsets, [*offsets[1:], cd_start]):
         header = data[offset : offset + 30]
-        if len(header) < 30:
+        if offset != end or len(header) < 30 or header[:4] != _ZIP_LOCAL_FILE_HEADER:
             break
         flags, _, _, _, _, compressed_size, _, name_len, extra_len = struct.unpack(
             "<HHHHIIIHH", header[6:30]
         )
         # Bit 3 defers the size to a data descriptor after the member's data.
-        if flags & 0x08 or sizes.get(offset) != compressed_size:
+        if flags & 0x08 or compressed_size != sizes[offset]:
             break
         start = offset + 30 + name_len + extra_len
-        offset = start + compressed_size
-        ranges.append((start, offset))
+        end = start + compressed_size
+        # The data can't run into the next member or the central directory.
+        if end > min(next_offset, cd_start):
+            break
+        ranges.append((start, end))
     return ranges
 
 
-def _has_multiple_eocd(data: bytes, members: list[zipfile.ZipInfo]) -> bool:
+def _has_multiple_eocd(
+    data: bytes, members: list[zipfile.ZipInfo], cd_start: int
+) -> bool:
     """
     Report whether more than one EOCD record is present. A signature inside a
     member's data only counts if a reader could use it.
@@ -169,7 +177,7 @@ def _has_multiple_eocd(data: bytes, members: list[zipfile.ZipInfo]) -> bool:
         return False
     if count > _ZIP_MAX_EOCD_SIGNATURES:
         return True
-    ranges = _agreed_data_ranges(data, members)
+    ranges = _agreed_data_ranges(data, members, cd_start)
     records = 0
     for match in re.finditer(re.escape(_ZIP_EOCD_RECORD), data):
         in_member_data = any(
@@ -181,7 +189,7 @@ def _has_multiple_eocd(data: bytes, members: list[zipfile.ZipInfo]) -> bool:
 
 
 def _assert_zip_fully_enumerated(
-    source_archive: str, members: list[zipfile.ZipInfo]
+    source_archive: str, members: list[zipfile.ZipInfo], cd_start: int
 ) -> None:
     """
     Guard against ZIP parser-differential evasion: an End-Of-Central-Directory
@@ -198,7 +206,7 @@ def _assert_zip_fully_enumerated(
     your ZIP".
     """
     with open(source_archive, "rb") as f:
-        if _has_multiple_eocd(f.read(), members):
+        if _has_multiple_eocd(f.read(), members, cd_start):
             raise ValueError(
                 "archive parser anomaly: multiple End-Of-Central-Directory records "
                 "(possible scan evasion via duplicate EOCD)"
@@ -361,7 +369,7 @@ def safe_extract(
             # Reject archives where the central directory zipfile reads hides
             # members that are still present as local file headers (and unpacked
             # by installers). Otherwise such an archive scans as if it were empty.
-            _assert_zip_fully_enumerated(source_archive, members)
+            _assert_zip_fully_enumerated(source_archive, members, zip_file.start_dir)
 
             # Check uncompressed size for zip archives
             files = [info for info in members if not info.is_dir()]

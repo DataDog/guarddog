@@ -224,9 +224,19 @@ def _zip64_eocd(entries: int, cd_size: int, cd_offset: int, offset: int) -> byte
     )
 
 
-def test_chance_eocd_signature_in_member_data_allowed(tmp_path):
+@pytest.mark.parametrize(
+    "kind", ["fields past the end", "small fields", "after a directory signature"]
+)
+def test_chance_eocd_signature_in_member_data_allowed(tmp_path, kind):
     # The signature bytes can occur by chance in a large member (issue #949).
-    payload = b"\x8e\x01" + _eocd(0x1111, 0x11111111, 0x11111111) + b"\x42" * 64
+    # Read as a record, they lead to no central directory header.
+    base = _zip_with_data_member(b"")[1]
+    payload = {
+        "fields past the end": b"\x8e\x01" + _eocd(0x1111, 0x11111111, 0x11111111),
+        "small fields": b"\x8e\x01" + _eocd(0x1111, 5, 3),
+        # the header signature is before the places a reader would look from
+        "after a directory signature": b"PK\x01\x02" + _eocd(0x1111, 3, base + 1),
+    }[kind] + b"\x42" * 64
     archive = tmp_path / "chance-eocd-1.0-py3-none-any.whl"
     archive.write_bytes(_zip_with_data_member(payload)[0])
     out = tmp_path / "out"
@@ -245,7 +255,7 @@ def test_several_chance_eocd_signatures_allowed(tmp_path):
     assert (out / "pkg" / "data.bin").read_bytes() == payload
 
 
-@pytest.mark.parametrize("kind", ["deferred size", "unlisted member"])
+@pytest.mark.parametrize("kind", ["deferred size", "no header", "unlisted member"])
 def test_eocd_signature_in_disputed_member_data_rejected(tmp_path, kind):
     # A reader that goes by the local file headers may see something else where
     # zipfile sees a member's data, so the signature can't be dismissed.
@@ -254,6 +264,9 @@ def test_eocd_signature_in_disputed_member_data_rejected(tmp_path, kind):
         # general-purpose bit 3 of the member's local file header
         flags = start - len(b"pkg/data.bin") - 24
         blob = blob[:flags] + b"\x08" + blob[flags + 1 :]
+    elif kind == "no header":
+        # the first member's local file header has no signature
+        blob = b"\x00\x00" + blob[2:]
     else:
         # zipfile allows for bytes prepended to the archive: here, the header of
         # a member whose data is all the local files
@@ -270,20 +283,64 @@ def test_eocd_signature_in_disputed_member_data_rejected(tmp_path, kind):
         safe_extract(str(archive), str(tmp_path / "out"))
 
 
-def test_eocd_signature_past_local_header_size_rejected(tmp_path):
-    # The central directory stretches a member over a hidden one and an EOCD
-    # record, while the local file header gives the member's real size.
+@pytest.mark.parametrize("shorter", ["local file header", "central directory"])
+def test_eocd_signature_past_disputed_member_size_rejected(tmp_path, shorter):
+    # One header stretches a member over a hidden one and an EOCD record, while
+    # the other gives the member's real size.
     data = b"\x00" * 8
     hidden = _build_zip({"pkg/hidden.py": b"print('hidden')\n"})[:-22]
     payload = data + hidden + _eocd(2, 0x7FFFFFF0, 0x7FFFFFF0)
     blob, start = _zip_with_data_member(payload)
     sizes = struct.pack("<II", len(data), len(data))
-    local_sizes = start - len(b"pkg/data.bin") - 12
+    if shorter == "local file header":
+        sizes_at = start - len(b"pkg/data.bin") - 12
+    else:
+        sizes_at = blob.rindex(b"pkg/data.bin") - 26
     archive = tmp_path / "stretched-1.0-py3-none-any.whl"
-    archive.write_bytes(blob[:local_sizes] + sizes + blob[local_sizes + 8 :])
+    archive.write_bytes(blob[:sizes_at] + sizes + blob[sizes_at + 8 :])
 
     with zipfile.ZipFile(str(archive)) as zf:
         assert zf.namelist() == [*_WHL_MEMBERS, "pkg/data.bin"]
+
+    with pytest.raises(ValueError, match="multiple End-Of-Central-Directory"):
+        safe_extract(str(archive), str(tmp_path / "out"))
+
+
+@pytest.mark.parametrize(
+    "position", ["first", "last", "over the next member", "before a far member"]
+)
+def test_eocd_signature_behind_stretched_member_rejected(tmp_path, position):
+    # Both headers of a directory entry claim data that runs over what follows
+    # it, so the signature before the central directory looks like its data.
+    names, stretched = {
+        "first": (["a/", *_WHL_MEMBERS], "a/"),
+        "last": ([*_WHL_MEMBERS, "z/"], "z/"),
+        "over the next member": ([*_WHL_MEMBERS, "y/", "z/"], "y/"),
+        "before a far member": ([*_WHL_MEMBERS, "y/", "z/"], "y/"),
+    }[position]
+    blob = bytearray(
+        _build_zip(
+            {name: _WHL_MEMBERS.get(name, b"") for name in names},
+            extra_body=_eocd(0x1111, 0x11111111, 0x11111111),
+        )
+    )
+    local = blob.index(stretched.encode()) - 30
+    central = blob.rindex(stretched.encode()) - 46
+    size = len(blob) - local
+    if position == "over the next member":
+        # up to the central directory and no further
+        size = blob.index(b"PK\x01\x02") - local - 30 - len(stretched)
+    blob[local + 18 : local + 22] = struct.pack("<I", size)
+    blob[central + 20 : central + 24] = struct.pack("<I", size)
+    if position == "before a far member":
+        # the next member's header is said to be past the central directory
+        far = blob.rindex(b"z/") - 4
+        blob[far : far + 4] = struct.pack("<I", 0x7FFFFFF0)
+    archive = tmp_path / "stretched-directory-1.0-py3-none-any.whl"
+    archive.write_bytes(blob)
+
+    with zipfile.ZipFile(str(archive)) as zf:
+        assert zf.namelist() == names
 
     with pytest.raises(ValueError, match="multiple End-Of-Central-Directory"):
         safe_extract(str(archive), str(tmp_path / "out"))
@@ -308,6 +365,8 @@ def test_eocd_signature_outside_member_data_rejected(tmp_path):
     [
         "recorded offset",
         "before the record",
+        "after the recorded offset",
+        "after the implied offset",
         "zip64",
         "own directory",
         "empty",
@@ -330,9 +389,13 @@ def test_usable_eocd_in_member_data_rejected(tmp_path, kind):
     hidden = _build_zip({"pkg/hidden.py": b"print('hidden')\n"})[:-22]
     cd_start = hidden.index(b"PK\x01\x02")
     cd_size, cd_offset = len(hidden) - cd_start, base + cd_start
+    archive_size = len(_zip_with_data_member(hidden + _eocd(0, 0, 0))[0])
     payload = {
         "recorded offset": hidden + b"\x00" + _eocd(1, cd_size, cd_offset),
         "before the record": hidden + _eocd(1, cd_size, 0x7FFFFFFF),
+        # neither field is exact: a reader has to scan forward to the directory
+        "after the recorded offset": hidden + _eocd(1, archive_size + 1, cd_offset - 1),
+        "after the implied offset": hidden + _eocd(1, cd_size + 1, 0x7FFFFFFF),
         "zip64": hidden + _zip64_eocd(1, cd_size, cd_offset, base + len(hidden)),
         # leads to the outer archive's own central directory, right after it
         "own directory": _eocd(1, 99, base + 22),
