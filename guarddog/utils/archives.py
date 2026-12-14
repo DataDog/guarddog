@@ -1,6 +1,5 @@
 import logging
 import os
-import pathlib
 import stat
 import struct
 import zipfile
@@ -121,6 +120,23 @@ def _assert_zip_fully_enumerated(
         )
 
 
+def _is_path_contained(base_dir: str, candidate: str) -> bool:
+    """
+    True if `candidate` resolves inside `base_dir` (component-aware).
+
+    Uses os.path.commonpath, matching tarsafe._is_contained. A plain
+    str.startswith() would also accept sibling paths that merely share a
+    string prefix (e.g. "/t/pkg-ESCAPED" vs "/t/pkg").
+    """
+    base_abs = os.path.abspath(base_dir)
+    candidate_abs = os.path.abspath(os.path.normpath(candidate))
+    try:
+        return os.path.commonpath([base_abs, candidate_abs]) == base_abs
+    except ValueError:
+        # commonpath raises on mixed absolute/relative paths or different drives
+        return False
+
+
 def safe_extract(
     source_archive: str,
     target_directory: str,
@@ -199,15 +215,9 @@ def safe_extract(
 
         linkname = zip_file.read(zip_info, pwd=zip_password).decode("utf-8")
 
-        symlink_file = pathlib.Path(
-            os.path.normpath(os.path.join(target_directory, linkname))
-        )
-        if not os.path.abspath(os.path.join(target_directory, symlink_file)).startswith(
-            target_directory
-        ):
-            return True
+        symlink_target = os.path.join(target_directory, linkname)
 
-        return False
+        return not _is_path_contained(target_directory, symlink_target)
 
     def _is_device(zip_info: zipfile.ZipInfo) -> bool:
         """
