@@ -111,3 +111,66 @@ class TestTyposquatting:
         project_info = generate_npm_project_info("name", "lodash.pick")
         matches, _ = self.npm_detector.detect(project_info)
         assert not matches
+
+    def test_lookup_matches_bruteforce_for_high_hyphen_and_confused_forms(self):
+        """
+        Ensure indexed and component-bucketed lookups match exact brute-force
+        semantics, including 4+ component hyphenated packages and post-init updates.
+        """
+        detector = PypiTyposquatDetector()
+        detector.popular_packages = {
+            "requests",
+            "python-dateutil",
+            "a-b-c-d",
+            "a-b--c",
+            "-a-b-c-",
+            "alpha-beta-gamma-delta-epsilon",
+        }
+
+        def brute_force(name: str) -> set[str]:
+            if name in detector.popular_packages:
+                return set()
+            matched = set()
+            for popular in detector.popular_packages:
+                if detector._is_length_one_edit_away(name, popular):
+                    matched.add(popular)
+                for form in detector._get_confused_forms(popular) + detector._generate_permutations(popular):
+                    if detector._is_length_one_edit_away(name, form):
+                        matched.add(popular)
+            return matched
+
+        probe_names = [
+            "",
+            "requests",
+            "reqeusts",
+            "request",
+            "requestss",
+            "py-dateutil",
+            "dateutil",
+            "d-c-b-a",
+            "d-c-b-x",
+            "dc-b-a",
+            "d-c-ba",
+            "d-c-b-a-extra",
+            "c-a-b",
+            "-c-a-b",
+            "c-b-a-",
+            "c-b-a",
+            "b--c-a-",
+            "-a--b-",
+            "epsilon-delta-gamma-beta-alpha",
+            "epsilon-delta-gamma-beta-alph",
+            "epsilon-delta-gamm-beta-alpha",
+            "epsilon-delta-gammabeta-alpha",
+            "epsilon-delta-gamma_beta-alpha",
+            "epsilon-delta-gamma-bet-aalpha",
+            "completely-unrelated-pkg",
+        ]
+        for name in probe_names:
+            assert set(detector.get_typosquatted_package(name)) == brute_force(name), name
+
+    def test_lookup_empty_popular_packages_safe(self):
+        detector = PypiTyposquatDetector()
+        detector.popular_packages = set()
+        assert detector.get_typosquatted_package("requests") == []
+        assert detector.get_typosquatted_package("") == []
