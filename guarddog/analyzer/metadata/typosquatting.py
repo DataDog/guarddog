@@ -409,6 +409,9 @@ class TyposquatDetector(Detector):
         nq = sum(diff_q.values())
         np = sum(diff_p.values())
 
+        if nq == 0 and np == 1 and q_len == target_len - 1:
+            return "" in diff_p
+
         if nq == 1 and np == 1:
             return self._is_length_one_edit_away(next(iter(diff_q)), next(iter(diff_p)))
 
@@ -426,8 +429,16 @@ class TyposquatDetector(Detector):
             qa, qb = diff_q.elements()
             pc = next(iter(diff_p))
             if len(pc) == len(qa) + 1 + len(qb):
-                return (pc[: len(qa)] == qa and pc[len(qa) + 1 :] == qb) or (
-                    pc[: len(qb)] == qb and pc[len(qb) + 1 :] == qa
+                q_parts = query.split("-")
+                adjacent = set(zip(q_parts, q_parts[1:]))
+                return (
+                    (qa, qb) in adjacent
+                    and pc[: len(qa)] == qa
+                    and pc[len(qa) + 1 :] == qb
+                ) or (
+                    (qb, qa) in adjacent
+                    and pc[: len(qb)] == qb
+                    and pc[len(qb) + 1 :] == qa
                 )
 
         return False

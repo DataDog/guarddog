@@ -122,6 +122,8 @@ class TestTyposquatting:
             "requests",
             "python-dateutil",
             "a-b-c-d",
+            "a-b--c",
+            "-a-b-c-",
             "alpha-beta-gamma-delta-epsilon",
         }
 
@@ -150,6 +152,12 @@ class TestTyposquatting:
             "dc-b-a",
             "d-c-ba",
             "d-c-b-a-extra",
+            "c-a-b",
+            "-c-a-b",
+            "c-b-a-",
+            "c-b-a",
+            "b--c-a-",
+            "-a--b-",
             "epsilon-delta-gamma-beta-alpha",
             "epsilon-delta-gamma-beta-alph",
             "epsilon-delta-gamm-beta-alpha",
