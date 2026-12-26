@@ -103,3 +103,24 @@ def test_sourcecode_analyzer_yara_no_false_positives(rule_name: str):
             f"Rule {rule_name} should NOT match benign file {f}, "
             f"but matched: {[m.rule for m in main_matches]}"
         )
+
+
+@pytest.mark.parametrize(
+    "identifier, code",
+    [
+        ("$claude", 'open(home + "/.claude/.credentials.json")'),
+        ("$claude", 'Path.home().joinpath(".claude", ".credentials.json")'),
+        ("$codex", "fs.readFileSync(os.homedir() + '/.codex/auth.json')"),
+        ("$codex", "path.join(os.homedir(), '.codex', 'auth.json')"),
+        ("$gemini", 'open(home + "/.gemini/oauth_creds.json")'),
+        ("$opencode", 'open(home + "/.local/share/opencode/auth.json")'),
+    ],
+)
+def test_filesystem_read_matches_ai_assistant_credentials(identifier: str, code: str):
+    rule = yara.compile(
+        filepath=os.path.join(SOURCECODE_RULES_PATH, "threat-filesystem-read.yar"),
+        externals=dict(YARA_EXTERNALS_DECL),
+    )
+    matches = rule.match(data=code)
+
+    assert [s.identifier for m in matches for s in m.strings] == [identifier]
