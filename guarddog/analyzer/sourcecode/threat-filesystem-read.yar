@@ -39,6 +39,14 @@ rule threat_filesystem_read
         $gcp = "gcloud/credentials"
         $azure = ".azure/credentials"
 
+        // AI coding assistant credentials, as a path or as joined parts. The
+        // closing quote avoids prose that only mentions the file, and naming the
+        // file avoids tools that read the config directory (skills, settings)
+        $claude = /\.claude(\/|['"]\s*,\s*['"])\.credentials\.json['"]/
+        $codex = /\.codex(\/|['"]\s*,\s*['"])auth\.json['"]/
+        $gemini = /\.gemini(\/|['"]\s*,\s*['"])oauth_creds\.json['"]/
+        $opencode = /opencode(\/|['"]\s*,\s*['"])auth\.json['"]/
+
         // NPM/package manager tokens
         $npm = ".npmrc"
         $pypi = ".pypirc"
