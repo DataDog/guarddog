@@ -1,0 +1,82 @@
+# Fixtures for YARA rule `threat-filesystem-destruction` (threat-filesystem-destruction.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-filesystem-destruction.dd-to-device.go
+    content: |
+      package main
+
+      import "os/exec"
+
+      func wipe() {
+      	_ = exec.Command("dd", "if=/dev/zero", "of=/dev/sda", "bs=1M").Run()
+      }
+  - file: threat-filesystem-destruction.device-direct-write.go
+    content: |
+      package main
+
+      import "os"
+
+      func wipe() {
+      	_ = os.WriteFile("/dev/nvme0n1", make([]byte, 1<<20), 0)
+      }
+  - file: threat-filesystem-destruction.device-open-write.go
+    content: |
+      package main
+
+      import "os"
+
+      func wipe() {
+      	target := "/dev/sda"
+      	f, _ := os.OpenFile(target, os.O_WRONLY, 0)
+      	_, _ = f.Write(make([]byte, 1<<20))
+      }
+  - file: threat-filesystem-destruction.go
+    content: |
+      package main
+
+      import "os"
+
+      // Package-visible destructive actions —
+      // recursive deletion of system roots and raw device writes.
+      func wipe() {
+      	_ = os.RemoveAll("/etc")
+      	f, _ := os.OpenFile("/dev/sda", os.O_WRONLY, 0)
+      	_ = f
+      }
+
+# Must produce no finding for the rule.
+benign:
+  - file: threat-filesystem-destruction.dd-to-image.go
+    content: |
+      package main
+
+      import "os/exec"
+
+      // Creating a sparse image file is not a device wipe.
+      func mkimage() {
+      	_ = exec.Command("dd", "if=/dev/zero", "of=disk.img", "bs=1M", "count=64").Run()
+      }
+  - file: threat-filesystem-destruction.device-constant.go
+    content: |
+      package main
+
+      // Disk inventory: device names listed for display, never opened.
+      var dev = "/dev/sda"
+  - file: threat-filesystem-destruction.go
+    content: |
+      package main
+
+      import "os"
+
+      // Go benign near-miss: cleaning a build cache and reading an entropy
+      // source — no system-root deletion, no writable disk devices.
+      func main() {
+      	_ = os.RemoveAll("build/cache")
+      	_, _ = os.Open("/dev/urandom")
+      }

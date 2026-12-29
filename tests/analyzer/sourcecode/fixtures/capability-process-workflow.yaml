@@ -1,0 +1,35 @@
+# Fixtures for YARA rule `capability-process-workflow` (capability-process-workflow.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: capability-process-workflow.yml
+    path: .github/workflows/capability-process-workflow.yml
+    content: |
+      # Fixture: a CI workflow file shipped inside a package archive.
+      name: Build
+      on: [push]
+      jobs:
+        build:
+          runs-on: ubuntu-latest
+          steps:
+            - uses: actions/checkout@v4
+            - name: Test
+              run: make test
+
+# Must produce no finding for the rule.
+benign:
+  - file: capability-process-workflow.yml
+    path: .github/workflows/capability-process-workflow.yml
+    content: |
+      # Benign near-miss: NOT a workflow file — a data YAML that mentions CI
+      # concepts without any run-step structure.
+      product: guarddog
+      topics:
+        - continuous-integration
+        - testing
+      notes: "runs on developers' laptops"

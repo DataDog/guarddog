@@ -1,0 +1,10 @@
+rule exfiltration_services
+{
+    strings:
+        $webhooks = /(\b|^|[\s"'(])(https??:\/\/)??[a-zA-Z0-9.-]*?(webhook\.(site|cool)|oastify\.com|burpcollaborator\.(me|net)|pipedream\.net|beeceptor\.com)\b/ nocase
+        $tunnels = /(\b|^|[\s"'(])(https??:\/\/)??[a-zA-Z0-9.-]*?(ngrok\.io|ngrok-free\.app|trycloudflare\.com|localhost\.run)\b/ nocase
+        $paste = /(\b|^|[\s"'(])(https??:\/\/)??[a-zA-Z0-9.-]*?(pastebin\.com|hastebin\.com|ghostbin\.site|transfer\.sh|filetransfer\.io)\b/ nocase
+
+    condition:
+        any of them
+}

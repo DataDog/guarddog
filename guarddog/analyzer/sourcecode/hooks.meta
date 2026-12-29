@@ -1,5 +1,4 @@
-// Private rules for detecting install hooks
-// These patterns are reused across capability and threat rules
+// Shared install-hook indicators.
 
 rule has_npm_hook
 {

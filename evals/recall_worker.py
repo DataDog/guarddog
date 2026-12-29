@@ -18,7 +18,6 @@ import sys
 import tempfile
 import zipfile
 
-
 MAX_EXTRACTED_FILES = 5000
 MAX_EXTRACTED_BYTES = 500 * 1024 * 1024  # 500MB
 
@@ -29,23 +28,54 @@ def canonicalize_tmp():
     return os.path.realpath(tmp)
 
 
-def setup_sandbox(tmp_dir: str, zip_path: str, output_path: str, guarddog_bin: str | None = None):
+def sandbox_file_grants(
+    zip_path: str, output_path: str, metadata_file: str | None = None
+) -> list[tuple[str, str]]:
+    """Per-file grants as (realpath, mode), mode being "read" or "read_write".
+
+    The metadata sidecar may live anywhere (e.g. a --work-dir outside the
+    repo), so it needs its own read grant rather than relying on the project
+    root grant.
+    """
+    grants = [
+        (os.path.realpath(zip_path), "read"),
+        (os.path.realpath(output_path), "read_write"),
+    ]
+    if metadata_file:
+        grants.append((os.path.realpath(metadata_file), "read"))
+    return grants
+
+
+def setup_sandbox(
+    tmp_dir: str,
+    zip_path: str,
+    output_path: str,
+    guarddog_bin: str | None = None,
+    metadata_file: str | None = None,
+):
     try:
         import nono_py as nono
     except ImportError:
-        print("ERROR: nono-py not installed. Refusing to scan malicious packages without sandbox.", file=sys.stderr)
+        print(
+            "ERROR: nono-py not installed. Refusing to scan malicious packages without sandbox.",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     if not nono.is_supported():
-        print("ERROR: Nono sandbox not supported on this platform. Refusing to run.", file=sys.stderr)
+        print(
+            "ERROR: Nono sandbox not supported on this platform. Refusing to run.",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     from guarddog.sandbox import _get_common_read_paths, _path_variants
 
     caps = nono.CapabilitySet()
     caps.allow_path(tmp_dir, nono.AccessMode.READ_WRITE)
-    caps.allow_file(zip_path, nono.AccessMode.READ)
-    caps.allow_file(output_path, nono.AccessMode.READ_WRITE)
+    modes = {"read": nono.AccessMode.READ, "read_write": nono.AccessMode.READ_WRITE}
+    for path, mode in sandbox_file_grants(zip_path, output_path, metadata_file):
+        caps.allow_file(path, modes[mode])
 
     # The worker execs the guarddog CLI after the sandbox is applied, so the new
     # process needs the dynamic loader, shared libraries (/usr, /lib) and CA certs.
@@ -71,9 +101,15 @@ def setup_sandbox(tmp_dir: str, zip_path: str, output_path: str, guarddog_bin: s
     # Dry-run validation (only for directory paths; allow_file paths can't be query_path'd)
     ctx = nono.QueryContext(caps)
     result = ctx.query_path(tmp_dir, nono.AccessMode.READ_WRITE)
-    status = result.get("status") if isinstance(result, dict) else getattr(result, "status", None)
+    status = (
+        result.get("status")
+        if isinstance(result, dict)
+        else getattr(result, "status", None)
+    )
     if status == "denied":
-        print(f"ERROR: sandbox validation failed for tmp_dir ({tmp_dir})", file=sys.stderr)
+        print(
+            f"ERROR: sandbox validation failed for tmp_dir ({tmp_dir})", file=sys.stderr
+        )
         sys.exit(1)
 
     nono.apply(caps)
@@ -87,7 +123,9 @@ def extract_zip(zip_path: str, dest: str):
     with zipfile.ZipFile(zip_path) as zf:
         for info in zf.infolist():
             if total_files >= MAX_EXTRACTED_FILES:
-                raise RuntimeError(f"Too many files in archive (>{MAX_EXTRACTED_FILES})")
+                raise RuntimeError(
+                    f"Too many files in archive (>{MAX_EXTRACTED_FILES})"
+                )
 
             # Skip symlinks and directories
             if info.is_dir():
@@ -117,7 +155,12 @@ def find_metadata_file(extracted_dir: str) -> str | None:
     return None
 
 
-def scan_package(extracted_dir: str, ecosystem: str, guarddog_bin: str | None = None) -> dict:
+def scan_package(
+    extracted_dir: str,
+    ecosystem: str,
+    guarddog_bin: str | None = None,
+    metadata_file: str | None = None,
+) -> dict:
     """Run guarddog scan on the extracted directory via CLI."""
     import subprocess as sp
 
@@ -127,10 +170,19 @@ def scan_package(extracted_dir: str, ecosystem: str, guarddog_bin: str | None = 
         return {"results": {}, "error": "guarddog not found on PATH"}
 
     # --no-sandbox: the worker process is already sandboxed; guarddog must not apply a second sandbox
-    cmd = [guarddog_bin, ecosystem, "scan", "--no-sandbox", "--output-format", "json", extracted_dir]
+    cmd = [
+        guarddog_bin,
+        ecosystem,
+        "scan",
+        "--no-sandbox",
+        "--output-format",
+        "json",
+        extracted_dir,
+    ]
 
-    # Pass metadata file if available (enables metadata rules for local scans)
-    metadata_file = find_metadata_file(extracted_dir)
+    # Pass metadata file if available (enables metadata rules for local scans):
+    # either an explicitly supplied sidecar, or one shipped inside the extracted dir
+    metadata_file = metadata_file or find_metadata_file(extracted_dir)
     if metadata_file:
         cmd.extend(["--metadata", metadata_file])
 
@@ -146,14 +198,27 @@ def scan_package(extracted_dir: str, ecosystem: str, guarddog_bin: str | None = 
         return {"results": {}, "error": str(e)[:500]}
 
 
-def main():
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument("--zip-path", required=True)
-    parser.add_argument("--ecosystem", required=True, choices=["pypi", "npm"])
+    parser.add_argument("--ecosystem", required=True, choices=["pypi", "npm", "go"])
     parser.add_argument("--output-path", required=True)
     parser.add_argument("--guarddog-bin", default=None, help="Path to guarddog binary")
-    parser.add_argument("--no-sandbox", action="store_true", help="Skip sandbox (DANGEROUS, for testing only)")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--metadata-file",
+        default=None,
+        help="Optional package metadata JSON sidecar (enables metadata rules)",
+    )
+    parser.add_argument(
+        "--no-sandbox",
+        action="store_true",
+        help="Skip sandbox (DANGEROUS, for testing only)",
+    )
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
 
     zip_path = os.path.realpath(args.zip_path)
     output_path = os.path.realpath(args.output_path)
@@ -165,10 +230,18 @@ def main():
 
     try:
         if not args.no_sandbox:
-            setup_sandbox(tmp_dir, zip_path, output_path, guarddog_bin)
+            setup_sandbox(
+                tmp_dir,
+                zip_path,
+                output_path,
+                guarddog_bin,
+                metadata_file=args.metadata_file,
+            )
 
         extract_zip(zip_path, tmp_dir)
-        scan_result = scan_package(tmp_dir, args.ecosystem, guarddog_bin)
+        scan_result = scan_package(
+            tmp_dir, args.ecosystem, guarddog_bin, metadata_file=args.metadata_file
+        )
 
         with open(output_path, "w") as f:
             json.dump(scan_result, f, indent=2)

@@ -9,7 +9,10 @@ rule threat_network_dns_exfil
         specificity = "high"
         sophistication = "medium"
         max_hits = 3
-        path_include = "*.py,*.pyx,*.pyi,*.pth,*.js,*.ts,*.jsx,*.tsx,*.mjs,*.cjs"
+        path_include = "*.py,*.pyx,*.pyi,*.pth,*.js,*.ts,*.jsx,*.tsx,*.mjs,*.cjs,*.go"
+        // Go test files are excluded: they legitimately dial, download and
+        // shell out, and they are never compiled into downstream builds
+        path_exclude = "*_test.go"
 
     strings:
         // Python: socket.getaddrinfo with f-string or format (data in subdomain)
@@ -25,7 +28,12 @@ rule threat_network_dns_exfil
         $cmd_nslookup = /nslookup\s+.*\$/ nocase
         $cmd_dig = /\bdig\s+.*\$/ nocase
 
+        // Go: encoded data concatenated into a DNS query name
+        // (encoded-chunk + "." + base construction inside the lookup call)
+        $go_lookup_concat = /net\.(LookupTXT|LookupHost|LookupIP|LookupAddr)\s*\([^)]*\+[^)]*\+/
+
     condition:
         any of ($py_getaddrinfo_*, $py_gethostbyname_*) or
-        any of ($cmd_*)
+        any of ($cmd_*) or
+        (ecosystem == "go" and $go_lookup_concat)
 }

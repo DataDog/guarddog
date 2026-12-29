@@ -1,0 +1,38 @@
+# Fixtures for YARA rule `capability-filesystem-browser` (capability-filesystem-browser.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce no finding for the rule.
+benign:
+  - file: capability-filesystem-browser.py
+    content: |
+      # Legitimate code that should NOT trigger capability-filesystem-browser
+
+      from http.cookies import SimpleCookie
+      from http.cookiejar import CookieJar
+
+      # Standard HTTP cookie handling
+      def extract_cookies(response):
+          cookies = response.headers.get("Set-Cookie")
+          jar = CookieJar()
+          jar.extract_cookies(response, request)
+          return jar
+
+      # Cookie parameter in function signatures
+      def make_request(url, cookies=None):
+          pass
+
+      # Mentioning cookies in documentation strings
+      class SessionManager:
+          """Manages HTTP sessions and cookies for the API client."""
+
+          def clear_cookies(self):
+              """Clear all session cookies."""
+              self.cookie_jar.clear()
+
+      # Django cookie configuration
+      COOKIE_SECRET = "not-a-browser-path"
+      signing_secret = config.get_option("server.cookieSecret")

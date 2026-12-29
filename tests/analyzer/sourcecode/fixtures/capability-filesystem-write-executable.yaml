@@ -1,0 +1,40 @@
+# Fixtures for YARA rule `capability-filesystem-write-executable` (capability-filesystem-write-executable.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: capability-filesystem-write-executable.go
+    content: |
+      package main
+
+      import "os"
+
+      // Positive fixture for capability-filesystem-write-executable: a permission
+      // change and a write call carrying owner-executable modes.
+      func main() {
+      	_ = os.Chmod("tool", 0o755)
+      	_ = os.WriteFile("shim", []byte("#!/bin/sh\n"), 0755)
+      }
+
+# Must produce no finding for the rule.
+benign:
+  - file: capability-filesystem-write-executable.go
+    content: |
+      package main
+
+      // Benign fixture for capability-filesystem-write-executable: the 0755 mode
+      // appears only as data (a config default / documentation string), never in a
+      // chmod or write call. Regression for the old literal-only false positive.
+
+      const defaultCacheMode = "0755"
+
+      var docs = "files are created with mode 0755 by the installer"
+
+      func main() {
+      	_ = defaultCacheMode
+      	_ = docs
+      }

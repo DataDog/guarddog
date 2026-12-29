@@ -2921,6 +2921,7 @@
         "github.com/icrowley/fake",
         "github.com/docker/compose/v2",
         "github.com/randall77/makefat",
-        "github.com/sylabs/squashfs"
+        "github.com/sylabs/squashfs",
+        "github.com/qiniu/qmgo"
     ]
 }

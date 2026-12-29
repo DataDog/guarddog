@@ -1,5 +1,4 @@
-// Private rule for LOLBAS system information gathering tools detection
-// These patterns are reused across multiple threat and capability rules
+// Shared system-information command indicators.
 
 rule lolbas_sysinfo
 {

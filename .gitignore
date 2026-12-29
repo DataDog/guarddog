@@ -17,3 +17,6 @@ build/
 evals/workdir/
 evals/workdir*/
 tests/rule_fp_review/
+
+# pi agent workspace: local plans, review artifacts, worktrees
+.pi/

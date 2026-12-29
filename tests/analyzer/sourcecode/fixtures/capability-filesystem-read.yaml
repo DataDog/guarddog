@@ -1,0 +1,56 @@
+# Fixtures for YARA rule `capability-filesystem-read` (capability-filesystem-read.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: capability-filesystem-read.go
+    content: |
+      package main
+
+      import (
+      	"fmt"
+      	"os"
+      )
+
+      // Positive fixture for capability-filesystem-read: real Go read calls.
+      func main() {
+      	data, err := os.ReadFile("/etc/app.conf")
+      	if err != nil {
+      		panic(err)
+      	}
+      	f, err := os.Open("input.txt")
+      	if err != nil {
+      		panic(err)
+      	}
+      	defer f.Close()
+      	fmt.Println(len(data))
+      }
+  - file: capability-filesystem-read.go-substring-in-python.py
+    content: |
+      # Go side uses os.ReadFile("VERSION")
+      with open("VERSION", "r") as fh:
+          version = fh.read()
+  - file: capability-filesystem-read.helper-in-go-module.py
+    ecosystem: go
+    content: |
+      with open("VERSION", "r") as fh:
+          version = fh.read()
+
+# Must produce no finding for the rule.
+benign:
+  - file: capability-filesystem-read.go
+    content: |
+      package main
+
+      import "os"
+
+      // Benign fixture for capability-filesystem-read: the API is named in comments
+      // and imports only, with no actual read call.
+      func main() {
+      	// See os.ReadFile documentation; this module never reads files itself.
+      	_ = os.Args
+      }

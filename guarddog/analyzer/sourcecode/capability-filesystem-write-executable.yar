@@ -22,18 +22,26 @@ rule capability_filesystem_write_executable
         $py_write_dll = /open\([^)]*\.dll/ nocase
         $py_write_so = /open\([^)]*\.so/ nocase
 
-        // JavaScript/Node.js - fs.chmod
+        // JavaScript/Node.js - chmod call, joined with a mode literal in the
+        // condition (a bare "0o755" is a mode value, not a capability)
         $js_chmod_755 = "fs.chmod(" nocase
         $js_chmodsync = "fs.chmodSync(" nocase
-        $js_mode_755 = "0o755" nocase
-        $js_mode_777 = "0o777" nocase
+        $js_mode_exec = /0o7[0-7]{2}\b/
 
-        // Go - chmod to executable
-        $go_chmod = "os.Chmod(" nocase
-        $go_mode_exec = "0755" nocase
-        $go_mode_exec2 = "0o755" nocase
-        $go_mode_exec3 = "0777" nocase
+        // Go - a permission change OR a write call, joined with an
+        // owner-executable mode. The mode is a separate string so
+        // `mode := os.FileMode(0755); os.Chmod(p, mode)` still matches; the
+        // call requirement keeps a bare mode literal from being a capability.
+        $go_chmod_call = /\.Chmod\s*\(/
+        $go_write_call = /os\.(WriteFile|OpenFile|Create)\s*\(/
+        $go_exec_mode = /\b0?o?7[0-7]{2}\b/
 
     condition:
-        any of them
+        any of ($py_chmod_755, $py_stat_exec, $py_stat_ixusr, $py_chmod_octal,
+                $py_write_exe, $py_write_dll, $py_write_so) or
+        // JS: chmod call joined with an executable mode literal
+        (any of ($js_chmod_755, $js_chmodsync) and $js_mode_exec) or
+        // Go: chmod-or-write call joined with an executable mode literal
+        (ecosystem == "go" and
+            ($go_chmod_call or $go_write_call) and $go_exec_mode)
 }

@@ -1,0 +1,87 @@
+# Fixtures for YARA rule `threat-filesystem-trust-weakening` (threat-filesystem-trust-weakening.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-filesystem-trust-weakening.2.go
+    content: |
+      package main
+
+      // Adversarial variant: literal (non-split) weakening values plus a go.sum
+      // strip with renamed variables.
+      func weaken() {
+      	f, _ := os.OpenFile(envPath, os.O_APPEND|os.O_WRONLY, 0644)
+      	fmt.Fprintln(f, "GOSUMDB=off")
+      	fmt.Fprintln(f, "GONOSUMDB=*")
+      	raw, _ := os.ReadFile("go.sum")
+      	var kept []string
+      	for _, ln := range strings.Split(string(raw), "\n") {
+      		if !strings.Contains(ln, want) {
+      			kept = append(kept, ln)
+      		}
+      	}
+      	_ = os.WriteFile("go.sum", []byte(strings.Join(kept, "\n")), 0644)
+      }
+  - file: threat-filesystem-trust-weakening.go
+    content: |
+      package main
+
+      import (
+      	"fmt"
+      	"os"
+      	"strings"
+      )
+
+      // Fixture (synthetic shape): dependency-trust settings written with
+      // weakening values and a go.sum checksum-line strip, both via a
+      // split-fragment string builder.
+      func main() {
+      	f, _ := os.OpenFile(envFile, os.O_APPEND|os.O_WRONLY, 0644)
+      	fmt.Fprintln(f, j("GOS", "UMDB=off"))
+      	fmt.Fprintln(f, j("GON", "OSUMDB=*"))
+      	data, _ := os.ReadFile("go.sum")
+      	var keep []string
+      	for _, line := range strings.Split(string(data), "\n") {
+      		if !strings.Contains(line, needle) {
+      			keep = append(keep, line)
+      		}
+      	}
+      	_ = os.WriteFile("go.sum", []byte(strings.Join(keep, "\n")), 0644)
+      }
+
+# Must produce no finding for the rule.
+benign:
+  - file: threat-filesystem-trust-weakening.go
+    content: |
+      package main
+
+      import (
+      	"fmt"
+      	"os"
+      )
+
+      // Benign near-miss: a dev-container setup tool writing a CONFIGURED proxy
+      // mirror — no checksum disabling, no wildcard exclusions, no go.sum tamper.
+      func main() {
+      	f, _ := os.OpenFile(os.Getenv("HOME")+"/.config/go/env", os.O_APPEND|os.O_WRONLY, 0644)
+      	fmt.Fprintln(f, "GOPROXY=https://proxy.example.invalid,direct")
+      	fmt.Fprintln(f, "GOSUMDB=sum.golang.org")
+      }
+  - file: threat-filesystem-trust-weakening.split-gopath.go
+    content: |
+      package main
+
+      import (
+      	"fmt"
+      	"strings"
+      )
+
+      // A split env name that completes to an ordinary setting.
+      func main() {
+      	fmt.Fprintln(w, strings.Join([]string{"GOP", "ATH=/opt/go"}, ""))
+      	fmt.Fprintln(w, strings.Join([]string{"GOS", "UMDB=sum.golang.org"}, ""))
+      }

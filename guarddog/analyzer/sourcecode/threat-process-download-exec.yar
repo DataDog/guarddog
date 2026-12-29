@@ -9,7 +9,10 @@ rule threat_process_download_exec
         specificity = "high"
         sophistication = "medium"
         max_hits = 3
-        path_include = "*.py,*.pyx,*.pyi,*.pth,*.js,*.ts,*.jsx,*.tsx,*.mjs,*.cjs"
+        path_include = "*.py,*.pyx,*.pyi,*.pth,*.js,*.ts,*.jsx,*.tsx,*.mjs,*.cjs,*.go"
+        // Go test files are excluded: they legitimately dial, download and
+        // shell out, and they are never compiled into downstream builds
+        path_exclude = "*_test.go"
 
     strings:
         // Python: os.system/popen with curl/wget piped or chained with execution
@@ -76,6 +79,13 @@ rule threat_process_download_exec
         $ps_iwr = /Invoke-WebRequest/ nocase
         $ps_downloadfile = /DownloadFile\s*\(/ nocase
 
+        // Go: fetched remote content executed through a shell
+        // (a dead-drop URL piped to /bin/sh -c, or a fetched stage handed to exec)
+        $go_shell_exec = /exec\.Command(Context)?\s*\(\s*['"]\/(bin\/)?(ba)?sh['"]\s*,\s*['"]-c['"]/
+        $go_fetch_http = /http\.(Get|NewRequest)\s*\(|\.Get\s*\(\s*['"]https?:\/\//
+        $go_fetch_rawgh = /raw\.githubusercontent\.com/
+
+
     condition:
         // Direct download-execute patterns (high-signal strings only)
         any of ($py_system_*, $py_subprocess_curl, $py_subprocess_wget, $py_subprocess_ps,
@@ -90,5 +100,40 @@ rule threat_process_download_exec
         // Download + subprocess execution in same file (download binary + run it)
         (any of ($py_download_urlretrieve) and $py_subprocess_run) or
         // Node.js: fetch a remote payload and execute it via eval / new Function
-        ($js_fetch and any of ($js_eval, $js_new_function))
+        ($js_fetch and any of ($js_eval, $js_new_function)) or
+        // Go: remote fetch joined with shell execution of fetched content
+        (ecosystem == "go" and $go_shell_exec and
+            ($go_fetch_http or $go_fetch_rawgh))
+}
+
+// Go dropper staging, kept as its own rule because findings are recorded from
+// every string of a matching rule: generic helpers such as a 0755 mode literal
+// would otherwise be reported whenever another arm above matched the file.
+// Fetched bytes are written with an executable mode, then run from a temp
+// directory. The temp-path execution separates this from self-updaters, which
+// replace their own binary (os.Executable) instead of running from /tmp.
+rule threat_process_download_exec_staging
+{
+    meta:
+        description = "Detects Go dropper staging: fetched content written with an executable mode and run from a temp directory"
+    strings:
+        $go_stage_fetch_http = /http\.(Get|Post|NewRequest(WithContext)?)\s*\(|\.Get\s*\(\s*['"]https?:\/\//
+        $go_stage_fetch_sock = /(net|tls)\.Dial(Timeout)?\s*\(/
+        $go_stage_fetch_tool = /exec\.Command(Context)?\s*\([^)]{0,40}['"](curl|wget)['"]/
+        $go_stage_chmod = /\.Chmod\s*\(/
+        $go_stage_mode_exec = /\b0o?7[0-7]{2}\b|\b0o?111\b/
+        $go_stage_write_exec = /os\.(WriteFile|OpenFile)\s*\([^;\n]{0,200}\b0o?7[0-7]{2}\b/
+        $go_stage_tmp_lit = /['"]\/tmp\//
+        $go_stage_tmp_api = /os\.(TempDir|MkdirTemp|CreateTemp)\s*\(|ioutil\.(TempDir|TempFile)\s*\(/
+        $go_stage_exec_tmp_lit = /exec\.Command(Context)?\s*\(\s*(\w+\s*,\s*)?['"]\/tmp\//
+        $go_stage_exec_dynamic = /exec\.Command\s*\(\s*[A-Za-z_][\w.]*\s*[,)]|exec\.CommandContext\s*\(\s*\w+\s*,\s*[A-Za-z_][\w.]*\s*[,)]/
+
+    condition:
+        ecosystem == "go" and
+        any of ($go_stage_fetch_*) and
+        (($go_stage_chmod and $go_stage_mode_exec) or $go_stage_write_exec) and
+        (
+            $go_stage_exec_tmp_lit or
+            (($go_stage_tmp_api or $go_stage_tmp_lit) and $go_stage_exec_dynamic)
+        )
 }

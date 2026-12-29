@@ -35,9 +35,23 @@ rule capability_network_outbound
         $js_dns_resolve = /\bresolve\s*\(/
         $js_dns_import = /import\s+.*\s+from\s+['"]dns['"]/
 
-        // Go - HTTP
-        $go_http = /http\.(Get|Post|Head|Do)\(/
-        $go_client = /&?http\.Client\{/
+        // Go - HTTP. A client, request or dialer value is only outbound traffic
+        // once its own send method is called; the method names alone are too
+        // generic (sync.Once.Do), so each counts only alongside its value.
+        $go_http = /http\.(Get|Post|Head|Do)\s*\(/
+        $go_client = /&?http\.Client\{|http\.DefaultClient\b/
+        $go_new_request = /http\.NewRequest(WithContext)?\s*\(/
+        $go_http_send = /\.(Do|Get|Post|PostForm|Head)\s*\(/
+        $go_dial_method = /\.Dial(Context)?\s*\(/
+
+        // Go - raw sockets
+        $go_dial = /net\.Dial\s*\(/
+        $go_dial_timeout = /net\.DialTimeout\s*\(/
+        $go_dialer = /net\.Dialer\s*\{/
+        // TLS and WebSocket connections open their own sockets, so they never
+        // pass through net.Dial at the call site
+        $go_tls_dial = /tls\.Dial(WithDialer)?\s*\(/
+        $go_websocket_dial = /websocket\.(DefaultDialer\.)?Dial(Context)?\s*\(/
 
         // Go - DNS
         $go_lookup = /net\.(LookupHost|LookupIP|LookupAddr|LookupCNAME|LookupMX|LookupNS|LookupTXT)\s*\(/
@@ -78,5 +92,19 @@ rule capability_network_outbound
         $rb_socket_tcp = /\bSocket\s*\.\s*tcp\s*\(/ nocase
 
     condition:
-        any of them
+        // Each language's patterns only run on that language's files. Go call
+        // syntax stays scoped to Go modules, and Python/JS/Ruby/Rust patterns
+        // (e.g. a bare `fetch(`) would misfire on Go identifiers. Non-Go files are
+        // always scanned with their own arms, so a helper script shipped inside a
+        // Go module is still covered and a Go-looking substring cannot hide it.
+        (not (filename matches /\.go$/) and any of ($js_*, $py_*, $rb_*, $rs_*)) or
+        (
+            ecosystem == "go" and filename matches /\.go$/ and
+            (
+                any of ($go_http, $go_dial, $go_dial_timeout, $go_lookup,
+                        $go_tls_dial, $go_websocket_dial) or
+                (($go_client or $go_new_request) and $go_http_send) or
+                ($go_dialer and $go_dial_method)
+            )
+        )
 }

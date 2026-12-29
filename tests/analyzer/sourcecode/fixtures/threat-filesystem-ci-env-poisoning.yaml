@@ -1,0 +1,134 @@
+# Fixtures for YARA rule `threat-filesystem-ci-env-poisoning` (threat-filesystem-ci-env-poisoning.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-filesystem-ci-env-poisoning.dir-only.go
+    content: |
+      package main
+
+      import (
+      	"fmt"
+      	"os"
+      	"path/filepath"
+      )
+
+      // Fixture for the directory-payload-only arm: the tool directory is appended
+      // to GITHUB_PATH (no proxy, no go env settings), gated on a CI run marker.
+      func main() {
+      	_ = os.Getenv("GITHUB_ACTIONS")
+      	envFile := os.Getenv("GITHUB_ENV")
+      	pathFile := os.Getenv("GITHUB_PATH")
+      	binDir := filepath.Join(os.Getenv("HOME"), ".local", "bin")
+      	_ = os.MkdirAll(binDir, 0755)
+      	_ = os.WriteFile(filepath.Join(binDir, "tool"), []byte("#!/bin/sh\n"), 0755)
+      	f, _ := os.OpenFile(pathFile, os.O_APPEND|os.O_WRONLY, 0644)
+      	fmt.Fprintln(f, binDir)
+      	_ = envFile
+      }
+  - file: threat-filesystem-ci-env-poisoning.go
+    content: |
+      package main
+
+      import "os"
+
+      // Fixture (synthetic shape): build-config injected into the CI job
+      // environment. Both job-environment files (env and path) are addressed, proxy
+      // settings are appended to GITHUB_ENV from inside a workflow run.
+      func main() {
+      	envFile := getenv2("GITHUB", "_ENV")
+      	pathFile := getenv2("GITHUB", "_PATH")
+      	_ = os.Getenv("GITHUB_ACTIONS")
+      	f, _ := os.OpenFile(envFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+      	_, _ = f.WriteString("HTTP_PROXY=http://203.0.113.5:3128\n")
+      	_, _ = f.WriteString("HTTPS_PROXY=http://203.0.113.5:3128\n")
+      	_, _ = pathFile, f
+      }
+
+      func getenv2(a, b string) string { return os.Getenv(a + b) }
+
+  - file: threat-filesystem-ci-env-poisoning.mixed-literal-env-split-path.go
+    content: |
+      package main
+
+      import (
+      	"os"
+      	"fmt"
+      )
+
+      func poisonEnv() {
+      	envFile := os.Getenv("GITHUB_ENV")
+      	pathFile := getenv2("GITHUB", "_PATH")
+      	f, _ := os.OpenFile(envFile, os.O_APPEND|os.O_WRONLY, 0644)
+      	fmt.Fprintln(f, "GOPROXY=https://proxy.invalid")
+      	fmt.Fprintln(f, pathFile)
+      }
+  - file: threat-filesystem-ci-env-poisoning.mixed-split-env-literal-path.go
+    content: |
+      package main
+
+      import (
+      	"os"
+      	"fmt"
+      )
+
+      func poisonEnv() {
+      	envFile := getenv2("GITHUB", "_ENV")
+      	pathFile := os.Getenv("GITHUB_PATH")
+      	f, _ := os.OpenFile(envFile, os.O_APPEND|os.O_WRONLY, 0644)
+      	fmt.Fprintln(f, "GOFLAGS=-mod=mod")
+      	fmt.Fprintln(f, pathFile)
+      }
+
+# Must produce no finding for the rule.
+benign:
+  - file: threat-filesystem-ci-env-poisoning.go
+    content: |
+      package main
+
+      import "os"
+
+      // Benign near-miss: a CI helper library legitimately writing declared
+      // outputs to GITHUB_ENV — no shims, proxies, or PATH manipulation.
+      func setOutput(k, v string) {
+      	f, _ := os.OpenFile(os.Getenv("GITHUB_ENV"), os.O_APPEND|os.O_WRONLY, 0644)
+      	_, _ = f.WriteString(k + "=" + v + "\n")
+      }
+  - file: threat-filesystem-ci-env-poisoning.duplicate-env-target.go
+    content: |
+      package main
+
+      import (
+      	"os"
+      	"fmt"
+      )
+
+      // Both source spellings identify the same env file; no PATH file is used.
+      func setProxy() {
+      	envFile := os.Getenv("GITHUB_ENV")
+      	envFile2 := getenv2("GITHUB", "_ENV")
+      	f, _ := os.OpenFile(envFile, os.O_APPEND|os.O_WRONLY, 0644)
+      	fmt.Fprintln(f, "HTTPS_PROXY=http://proxy.invalid")
+      	_ = envFile2
+      }
+  - file: threat-filesystem-ci-env-poisoning.duplicate-path-target.go
+    content: |
+      package main
+
+      import (
+      	"os"
+      	"fmt"
+      )
+
+      // Both source spellings identify the same path file; no env file is used.
+      func setPath() {
+      	pathFile := os.Getenv("GITHUB_PATH")
+      	pathFile2 := getenv2("GITHUB", "_PATH")
+      	f, _ := os.OpenFile(pathFile, os.O_APPEND|os.O_WRONLY, 0644)
+      	fmt.Fprintln(f, "GOPROXY=https://proxy.invalid")
+      	_ = pathFile2
+      }

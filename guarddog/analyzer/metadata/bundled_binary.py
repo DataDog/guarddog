@@ -19,6 +19,8 @@ class BundledBinary(Detector):
         "elf": b"\x7f\x45\x4c\x46",
         "macho32": b"\xfe\xed\xfa\xce",
         "macho64": b"\xfe\xed\xfa\xcf",
+        "macho32_le": b"\xce\xfa\xed\xfe",
+        "macho64_le": b"\xcf\xfa\xed\xfe",
     }
 
     def __init__(self):

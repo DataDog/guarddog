@@ -1,0 +1,87 @@
+# Fixtures for YARA rule `capability-network-download` (capability-network-download.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: capability-network-download.default-client-call.go
+    content: |
+      package main
+
+      import "net/http"
+
+      func fetch(u string) {
+      	req, _ := http.NewRequest("GET", u, nil)
+      	_, _ = http.DefaultClient.Do(req)
+      }
+  - file: capability-network-download.go
+    content: |
+      package main
+
+      import (
+      	"io"
+      	"net/http"
+      )
+
+      // Positive fixture for capability-network-download: HTTP transfer calls and
+      // request construction.
+      func main() {
+      	resp, err := http.Get("https://example.com/update.txt")
+      	if err != nil {
+      		return
+      	}
+      	defer resp.Body.Close()
+      	_, _ = io.ReadAll(resp.Body)
+
+      	req, _ := http.NewRequest("POST", "https://example.com/report", nil)
+      	_, _ = http.DefaultClient.Do(req)
+      }
+  - file: capability-network-download.go-substring-in-python.py
+    content: |
+      import requests
+
+      # Go side: http.Get("https://example.invalid/asset")
+      data = requests.get("https://example.invalid/asset").content
+  - file: capability-network-download.helper-in-go-module.py
+    ecosystem: go
+    content: |
+      import requests
+
+      data = requests.get("https://example.invalid/asset").content
+
+# Must produce no finding for the rule.
+benign:
+  - file: capability-network-download.default-client-reference.go
+    content: |
+      package main
+
+      import "net/http"
+
+      // Only stores the shared client for later injection; nothing is sent.
+      var client = http.DefaultClient
+  - file: capability-network-download.go
+    content: |
+      package main
+
+      import "net/http"
+
+      // Benign fixture for capability-network-download: imports net/http and
+      // references its types without any transfer or request-construction call.
+      type Client struct {
+      	hc *http.Client
+      }
+
+      func main() {
+      	_ = Client{}
+      }
+  - file: capability-network-download.go-fetch-identifier.go
+    content: |
+      package main
+
+      // A local helper named fetch must not look like the JS fetch() API.
+      func fetch(key string) string { return cache[key] }
+
+      func main() { _ = fetch("a") }

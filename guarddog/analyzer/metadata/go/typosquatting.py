@@ -12,6 +12,57 @@ class GoTyposquatDetector(TyposquatDetector):
           as determined by count of references across top starred repositories
     """
 
+    def get_typosquatted_package(self, package_name: str) -> list[str]:
+        """Go-local comparison: one-edit distance (swap, single
+        substitution or insertion) plus the confused-form and hyphen-permutation
+        transformations, and owner-suffix stripping.
+
+        Why one edit and not two: both configurations were measured by
+        leave-one-out over the same 100 popular modules. The shipped one-edit
+        configuration flags 4/100 (hashicorp/hcl vs hcl2+hil, gopkg.in/yaml.v2
+        vs v3, and the historical case-only Sirupsen/sirupsen logrus rename);
+        the two-edit variant flags 15/100 (additionally golang.org/x/net vs
+        x/text, gogo/protobuf vs golang/protobuf, ...). The signal that
+        separates those benign siblings from a real 2-edit impersonation (owner
+        age and importer asymmetry) is not available to
+        a package scan, so a two-edit tolerance cannot be made precise here.
+
+        Known recall gap: two-edit impersonations (e.g. a swapped and a dropped
+        letter in the owner name) are not detected here; they must be caught
+        behaviorally by the source-code rules. Owner-suffix stripping still
+        recovers "owner-go/repo" variants at any edit distance, because the
+        edit is a pure suffix insertion.
+
+        Name-only similarity is a warning, not enrichment: a legitimate fork or
+        rename can still fire. Precision has NOT been measured on a benign
+        corpus of modules outside the popularity list.
+        """
+        if package_name in self.popular_packages:
+            return []
+
+        # Owner-suffix variants: impersonators append "-go"/"-golang" to a
+        # well-known owner, which edit distance alone scores as several edits.
+        variants = [package_name]
+        for suffix in ("-go/", "-golang/"):
+            stripped = package_name.replace(suffix, "/")
+            if stripped != package_name:
+                variants.append(stripped)
+
+        typosquatted = set()
+        for popular_package in self.popular_packages:
+            for variant in variants:
+                if self._is_length_one_edit_away(variant, popular_package):
+                    typosquatted.add(popular_package)
+
+            for name in self._get_confused_forms(
+                popular_package
+            ) + self._generate_permutations(popular_package):
+                for variant in variants:
+                    if self._is_length_one_edit_away(variant, name):
+                        typosquatted.add(popular_package)
+
+        return list(typosquatted)
+
     def _get_top_packages(self) -> set:
         """
         Gets the top Go packages from local cache.
@@ -49,6 +100,9 @@ class GoTyposquatDetector(TyposquatDetector):
                along with a message indicating the similar package name.
                False if not typosquatted and None
         """
+        if not name:
+            # no module identity supplied: cannot assess (not a clean negative)
+            return False, None
 
         similar_package_names = self.get_typosquatted_package(name)
         if len(similar_package_names) > 0:

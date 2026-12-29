@@ -1,3 +1,5 @@
+include "exfiltration-services.meta"
+
 rule threat_network_exfiltration
 {
     meta:
@@ -8,31 +10,23 @@ rule threat_network_exfiltration
         mitre_tactics = "exfiltration"
         specificity = "medium"
         sophistication = "medium"
+        evidence_helpers = "exfiltration_services"
 
         max_hits = 5
         path_include = "*.py,*.pyx,*.pyi,*.js,*.ts,*.jsx,*.tsx,*.mjs,*.cjs,*.go,*.rb,*.gemspec,*.rs"
+        // Go test files are excluded: they legitimately dial, download and
+        // shell out, and they are never compiled into downstream builds
+        path_exclude = "*_test.go"
     strings:
-        // Webhook/tunneling services
-        $webhook1 = "webhook.site" nocase
-        $webhook2 = "webhook.cool" nocase
-        $webhook3 = "oastify.com" nocase
-        $webhook4 = "burpcollaborator.net" nocase
-        $webhook5 = "burpcollaborator.me" nocase
-        $webhook6 = "pipedream.net" nocase
-        $webhook7 = "beeceptor.com" nocase
+        // A paste endpoint needs a token join; a bare endpoint alone is not
+        // specific enough to distinguish exfiltration from legitimate use.
+        $dpaste_com = "dpaste.com" nocase
+        $dpaste_org = "dpaste.org" nocase
 
-        // Tunneling services
-        $tunnel1 = "ngrok.io" nocase
-        $tunnel2 = "ngrok-free.app" nocase
-        $tunnel3 = "trycloudflare.com" nocase
-        $tunnel4 = "localhost.run" nocase
-
-        // Paste/file sharing services
-        $paste1 = "pastebin.com" nocase
-        $paste2 = "hastebin.com" nocase
-        $paste3 = "ghostbin.site" nocase
-        $paste4 = "transfer.sh" nocase
-        $paste5 = "filetransfer.io" nocase
+        // Literal bearer/API tokens hardcoded next to collection code: an
+        // attacker-owned paste or webhook account needs its credential baked in
+        $bearer_literal = /['"]Bearer\s+[A-Za-z0-9_\-]{8,}['"]/
+        $token_assign = /(api[_-]?key|token)\s*[:=]\s*['"][A-Za-z0-9_\-]{16,}['"]/ nocase
 
         // Communication platforms (when used for exfil)
         $comm1 = "api.telegram.org" nocase
@@ -52,6 +46,9 @@ rule threat_network_exfiltration
         $ip = /https?:\/\/(([1-9]|1[1-9]|[2-9][0-9]|1[01][0-9]|12[0-6]|12[89]|1[3-5][0-9]|16[0-8]|17[01]|17[3-9]|18[0-9]|19[01]|19[3-9]|2[0-4][0-9]|25[0-5])\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|169\.(25[0-3]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9]|255)|172\.([0-9]|1[0-5]|3[2-9]|[4-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])|192\.([0-9]|[1-9][0-9]|1[0-5][0-9]|16[0-7]|169|17[0-9]|18[0-9]|19[0-9]|2[0-4][0-9]|25[0-5]))\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/
 
     condition:
-        any of ($webhook*, $tunnel*, $paste*, $comm*, $tld*) or
-        $ip
+        exfiltration_services or any of ($comm*, $tld*) or
+        $ip or
+        // hardcoded paste endpoint joined with an embedded literal token
+        (any of ($dpaste_com, $dpaste_org) and
+            ($bearer_literal or $token_assign))
 }

@@ -1,0 +1,47 @@
+# Fixtures for YARA rule `capability-filesystem-delete` (capability-filesystem-delete.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: capability-filesystem-delete.go
+    content: |
+      package main
+
+      import "os"
+
+      // Positive fixture for capability-filesystem-delete: real Go deletion calls.
+      func main() {
+      	_ = os.Remove("tmpfile")
+      	_ = os.RemoveAll("builddir")
+      }
+  - file: capability-filesystem-delete.go-substring-in-python.py
+    content: |
+      import shutil
+
+      # same as os.RemoveAll("build") on the Go side
+      shutil.rmtree("build")
+  - file: capability-filesystem-delete.helper-in-go-module.py
+    ecosystem: go
+    content: |
+      import shutil
+
+      shutil.rmtree("build")
+
+# Must produce no finding for the rule.
+benign:
+  - file: capability-filesystem-delete.go
+    content: |
+      package main
+
+      import "os"
+
+      // Benign fixture for capability-filesystem-delete: deletion API named in a
+      // comment, never called.
+      func main() {
+      	// This tool documents that os.RemoveAll exists; it performs no deletion.
+      	_ = os.Args
+      }
