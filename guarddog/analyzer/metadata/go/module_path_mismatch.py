@@ -1,8 +1,8 @@
 """Go module-path declaration mismatch detector.
 
 Compares the explicitly supplied/requested module identity with the
-package-root go.mod `module` declaration (docker-env's `module redock` is a
-retained example). This is a declaration mismatch warning, NOT proof of
+package-root go.mod `module` declaration. This is a declaration mismatch
+warning, NOT proof of
 source-host or vanity-domain takeover: it never compares a backing
 repository path to a valid vanity module path, and treats missing or
 ambiguous manifests as unassessable rather than clean.

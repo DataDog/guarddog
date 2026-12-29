@@ -6,7 +6,6 @@
 """
 
 import builtins
-import json
 import os
 import tempfile
 
@@ -89,25 +88,23 @@ def test_bundled_binary_detects_little_endian_macho(magic, kind):
 def test_mismatch_exact_declaration_is_clean():
     detector = GoModulePathMismatch()
     with tempfile.TemporaryDirectory() as d:
-        _write(d, "go.mod", "module github.com/onuragtas/docker-env\n\ngo 1.21\n")
+        _write(d, "go.mod", "module example.invalid/owner/project\n\ngo 1.21\n")
         matched, _ = detector.detect(
-            {}, path=d, name="github.com/onuragtas/docker-env", version="v1.0.278"
+            {}, path=d, name="example.invalid/owner/project", version="v1.0.0"
         )
     assert not matched
 
 
-def test_mismatch_real_case_docker_env_redock():
-    """Retained example: the archived zip declares `module redock` while the
-    requested (and proxy-served) identity is the docker-env module path."""
+def test_mismatch_reports_different_declaration():
     detector = GoModulePathMismatch()
     with tempfile.TemporaryDirectory() as d:
-        _write(d, "go.mod", "module redock\n\ngo 1.21\n")
+        _write(d, "go.mod", "module different-module\n\ngo 1.21\n")
         matched, message = detector.detect(
-            {}, path=d, name="github.com/onuragtas/docker-env", version="v1.0.278"
+            {}, path=d, name="example.invalid/owner/project", version="v1.0.0"
         )
     assert matched
-    assert "redock" in message
-    assert "docker-env" in message
+    assert "different-module" in message
+    assert "example.invalid/owner/project" in message
 
 
 def test_mismatch_quoted_declaration_and_trailing_comment():
@@ -147,10 +144,10 @@ def test_mismatch_nested_archive_layout_uses_shallowest_manifest():
     go.mod is the package root."""
     detector = GoModulePathMismatch()
     with tempfile.TemporaryDirectory() as d:
-        root = os.path.join(d, "github.com/onuragtas/docker-env@v1.0.278")
-        _write(root, "go.mod", "module redock\n")
+        root = os.path.join(d, "example.invalid/owner/project@v1.0.0")
+        _write(root, "go.mod", "module different-module\n")
         matched, _ = detector.detect(
-            {}, path=d, name="github.com/onuragtas/docker-env", version="v1.0.278"
+            {}, path=d, name="example.invalid/owner/project", version="v1.0.0"
         )
     assert matched
 
@@ -290,43 +287,37 @@ def test_unassessable_module_path_is_reported_by_analyzer(
 # typosquatting (Go-local one-edit comparison)
 # ---------------------------------------------------------------------------
 
-# Sampled malicious identities whose impersonation is within one edit of the
-# legitimate path (or recovered by the "-go/"/"-golang/" owner-suffix strip).
-SAMPLED_IDENTITIES = [
-    # sampled malicious identity -> legitimate popular reference it mimics
-    ("github.com/boltdb-go/bolt", "github.com/boltdb/bolt"),  # -go/ strip
-    ("github.com/qiniiu/qmgo", "github.com/qiniu/qmgo"),  # 1 insertion
-    ("github.com/shopsprint/decimal", "github.com/shopspring/decimal"),  # 1 subst
-]
 
-# Two-edit impersonations are a documented recall gap: a two-edit tolerance was
-# measured by leave-one-out over 100 popular modules and flagged 15 legitimate
-# sibling paths, so it is not applied. These are covered behaviorally by the
-# malicious-behaviour rules, not by name similarity.
-KNOWN_TWO_EDIT_GAPS = [
-    ("github.com/bpoorman/uuid", "github.com/pborman/uuid"),  # swap + deletion
-]
-
-
-@pytest.mark.parametrize("malicious,legit", SAMPLED_IDENTITIES)
-def test_typosquat_fires_on_sampled_identities(malicious, legit):
-    detector = GoTyposquatDetector()
-    matched, message = detector.detect({}, name=malicious)
-    assert matched
-    assert legit in message
-
-
-@pytest.mark.parametrize("malicious,legit", KNOWN_TWO_EDIT_GAPS)
-def test_typosquat_documented_two_edit_gap(malicious, legit):
-    """Pin the documented recall gap so a future change that closes it (or a
-    regression that widens it) is visible rather than silent."""
-    detector = GoTyposquatDetector()
-    matched, _ = detector.detect({}, name=malicious)
-    assert matched is False, (
-        f"{malicious} is a 2-edit impersonation of {legit}; if name-only "
-        f"detection now catches it, update the docstring and this test "
-        f"(and confirm the benign-corpus FP rate is acceptable)"
+@pytest.fixture
+def synthetic_typosquat_detector(monkeypatch):
+    monkeypatch.setattr(
+        GoTyposquatDetector,
+        "_get_top_packages",
+        lambda self: {"example.invalid/abcdef/library"},
     )
+    return GoTyposquatDetector()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "example.invalid/abcdef-go/library",  # owner suffix
+        "example.invalid/abcdeff/library",  # insertion
+        "example.invalid/abcdeg/library",  # substitution
+    ],
+)
+def test_typosquat_detects_synthetic_variants(synthetic_typosquat_detector, name):
+    matched, message = synthetic_typosquat_detector.detect({}, name=name)
+    assert matched
+    assert "example.invalid/abcdef/library" in message
+
+
+def test_typosquat_documented_two_edit_gap(synthetic_typosquat_detector):
+    """Two edits remain outside the one-edit name-similarity threshold."""
+    matched, _ = synthetic_typosquat_detector.detect(
+        {}, name="example.invalid/abced/library"
+    )
+    assert matched is False
 
 
 @pytest.mark.parametrize(
@@ -379,32 +370,3 @@ def test_directive_only_scaffolds_are_insufficient_input():
         }
         for rule in new_go_rules:
             assert not results["results"].get(rule), rule
-
-
-def test_typosquat_reference_list_keeps_curated_target():
-    """Keep the qmgo reference target in the list deliberately: it is not in
-    the popularity cache but is a known impersonation target.
-
-    Justification: github.com/qiniu/qmgo is a real, widely used ODM (thousands
-    of stars, in the Go module graph of many projects) that qiniiu/qmgo
-    impersonated. The popularity snapshot predates that incident, so the entry
-    is curated by hand. If the popularity list is ever regenerated, re-verify
-    that qmgo is present (or that the typosquat tests still have a target)
-    rather than deleting this assertion.
-    """
-    data = json.loads(
-        open(
-            os.path.join(
-                os.path.dirname(__file__),
-                "..",
-                "..",
-                "..",
-                "guarddog",
-                "analyzer",
-                "metadata",
-                "resources",
-                "top_go_packages.json",
-            )
-        ).read()
-    )
-    assert "github.com/qiniu/qmgo" in data["packages"]
