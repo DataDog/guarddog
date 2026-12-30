@@ -1,9 +1,12 @@
 import logging
 import os
+import re
 import yara  # type: ignore
 
+from bisect import bisect_left
 from collections import defaultdict
 from fnmatch import fnmatch
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional, Dict, List
 
@@ -22,6 +25,18 @@ from guarddog.ecosystems import ECOSYSTEM, LANGUAGE
 
 SOURCECODE_RULES_PATH = os.path.join(os.path.dirname(__file__), "sourcecode")
 log = logging.getLogger("guarddog")
+
+# Python string literals and `#` comments, matched on raw bytes so offsets line up
+# with YARA's. Triple quotes are tried first so `"""` is not lexed as `""` + `"`,
+# and an unterminated literal runs to the end of the file like it does for Python.
+_PYTHON_STRING_OR_COMMENT = re.compile(
+    rb'(?P<triple>"""[^"\\]*(?:(?:\\.|"(?!""))[^"\\]*)*(?:"""|\\?\Z)'
+    rb"|'''[^'\\]*(?:(?:\\.|'(?!''))[^'\\]*)*(?:'''|\\?\Z))"
+    rb'|"[^"\\\n]*(?:\\.[^"\\\n]*)*"?'
+    rb"|'[^'\\\n]*(?:\\.[^'\\\n]*)*'?"
+    rb"|#[^\n]*",
+    re.DOTALL,
+)
 
 
 class Analyzer:
@@ -97,13 +112,16 @@ class Analyzer:
         """
         Check if a position is within a multi-line comment block.
         Searches backwards in a limited window to find the first comment marker.
+        Python is lexed from the start of the file instead, see
+        `_is_in_python_triple_quote`.
 
         Args:
             file_path: Path to the file
             language: Programming language
             byte_offset: Optional byte offset - if not provided, calculated from line_number
             line_number: Optional line number - used to calculate byte_offset if not provided
-            context_window: Number of bytes to read before the match (default 4KB)
+            context_window: Number of bytes to read before the match for C-style
+                comments (default 4KB)
         """
         try:
             # Calculate byte offset from line number if not provided
@@ -115,6 +133,9 @@ class Analyzer:
                     byte_offset = sum(
                         len(line.encode("utf-8")) for line in lines_before
                     )
+
+            if language == LANGUAGE.PYTHON:
+                return Analyzer._is_in_python_triple_quote(file_path, byte_offset)
 
             # Read only a window of context before the match
             start_pos = max(0, byte_offset - context_window)
@@ -139,18 +160,47 @@ class Analyzer:
                 if last_open > last_close:
                     return True
 
-            elif language == LANGUAGE.PYTHON:
-                # For Python, check if we're inside """ or '''
-                for quote in ['"""', "'''"]:
-                    # Count occurrences - if odd, we're inside a docstring
-                    count = window.count(quote)
-                    if count % 2 == 1:
-                        return True
-
         except Exception:
             pass
 
         return False
+
+    @staticmethod
+    def _is_in_python_triple_quote(file_path: str, byte_offset: int) -> bool:
+        """
+        Return True if `byte_offset` falls inside a Python triple-quoted string.
+
+        Quote state is only knowable from the start of the file. Counting `\"\"\"`
+        in the bytes before the match is flipped by a string value such as
+        ``banner = '\"\"\"'``, and lexing a fixed window before the match is still
+        wrong whenever the window starts mid-literal (a docstring longer than the
+        window, or a padded line that straddles its start). Either way real YARA
+        matches are discarded as "inside a docstring".
+        """
+        stat = os.stat(file_path)
+        spans = Analyzer._python_triple_quote_spans(
+            file_path, stat.st_size, stat.st_mtime_ns
+        )
+        i = bisect_left(spans, byte_offset, key=lambda span: span[0]) - 1
+        return i >= 0 and byte_offset < spans[i][1]
+
+    @staticmethod
+    @lru_cache(maxsize=256)
+    def _python_triple_quote_spans(
+        file_path: str, size: int, mtime_ns: int
+    ) -> tuple[tuple[int, int], ...]:
+        """
+        Sorted (start, end) byte spans of the triple-quoted strings in a Python
+        file. `size` and `mtime_ns` only key the cache, so that every YARA match
+        in an unchanged file shares a single lexing pass.
+        """
+        with open(file_path, "rb") as f:
+            content = f.read()
+        return tuple(
+            match.span()
+            for match in _PYTHON_STRING_OR_COMMENT.finditer(content)
+            if match.lastgroup == "triple"
+        )
 
     @staticmethod
     def is_match_in_comment(
