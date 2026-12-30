@@ -4,6 +4,7 @@ import pathlib
 import stat
 import struct
 import zipfile
+from typing import BinaryIO
 
 import tarsafe  # type: ignore
 
@@ -88,6 +89,29 @@ def _count_local_file_headers(path: str, known_sizes: dict[int, int]) -> int:
     return count
 
 
+def _member_payload_spans(
+    f: BinaryIO, members: list[zipfile.ZipInfo]
+) -> list[tuple[int, int]]:
+    """
+    Return the (start, end) file offsets of each member's stored data.
+
+    An End-Of-Central-Directory signature that falls inside a member's data is
+    part of that member's content, for example a jar or zip bundled in a wheel
+    whose bytes are already compressed and so are stored as they are. Only a
+    signature outside every member can be read as a second EOCD record.
+    """
+    spans = []
+    for info in members:
+        f.seek(info.header_offset)
+        header = f.read(30)
+        if len(header) < 30 or header[:4] != _ZIP_LOCAL_FILE_HEADER:
+            continue
+        name_len, extra_len = struct.unpack("<HH", header[26:30])
+        start = info.header_offset + 30 + name_len + extra_len
+        spans.append((start, start + info.compress_size))
+    return spans
+
+
 def _assert_zip_fully_enumerated(
     source_archive: str, members: list[zipfile.ZipInfo]
 ) -> None:
@@ -105,11 +129,19 @@ def _assert_zip_fully_enumerated(
     your ZIP".
     """
     with open(source_archive, "rb") as f:
-        if f.read().count(_ZIP_EOCD_RECORD) > 1:
-            raise ValueError(
-                "archive parser anomaly: multiple End-Of-Central-Directory records "
-                "(possible scan evasion via duplicate EOCD)"
-            )
+        content = f.read()
+        payload_spans = _member_payload_spans(f, members)
+    outside_payload = 0
+    offset = content.find(_ZIP_EOCD_RECORD)
+    while offset != -1:
+        if not any(start <= offset < end for start, end in payload_spans):
+            outside_payload += 1
+        offset = content.find(_ZIP_EOCD_RECORD, offset + 1)
+    if outside_payload > 1:
+        raise ValueError(
+            "archive parser anomaly: multiple End-Of-Central-Directory records "
+            "(possible scan evasion via duplicate EOCD)"
+        )
 
     known_sizes = {info.header_offset: info.compress_size for info in members}
     walked = _count_local_file_headers(source_archive, known_sizes)

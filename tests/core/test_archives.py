@@ -1,5 +1,7 @@
 import binascii
+import io
 import os
+import random
 import struct
 import zipfile
 
@@ -191,6 +193,31 @@ def test_duplicate_eocd_rejected(tmp_path):
 
     with pytest.raises(ValueError, match="parser anomaly"):
         safe_extract(str(archive), str(tmp_path / "out"))
+
+
+def test_bundled_archive_is_not_a_duplicate_eocd(tmp_path):
+    # A wheel that ships a jar or zip. Its bytes do not compress, so they are
+    # stored as they are inside the wheel, and the bundled archive's own EOCD
+    # signature ends up in the wheel's file. That signature is member data,
+    # not a second EOCD record, and the wheel must still extract.
+    payload = random.Random(0).randbytes(4096)
+    bundled = io.BytesIO()
+    with zipfile.ZipFile(bundled, "w", zipfile.ZIP_STORED) as zf:
+        zf.writestr("lib/data.bin", payload)
+
+    archive = tmp_path / "bundled-1.0-py3-none-any.whl"
+    with zipfile.ZipFile(str(archive), "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("pkg/__init__.py", _WHL_MEMBERS["pkg/__init__.py"])
+        zf.writestr("pkg/lib/helper.jar", bundled.getvalue())
+
+    # Two signatures: the bundled archive's and the wheel's own.
+    assert archive.read_bytes().count(b"PK\x05\x06") == 2
+
+    out = tmp_path / "out"
+    out.mkdir()
+    safe_extract(str(archive), str(out))
+
+    assert (out / "pkg" / "lib" / "helper.jar").read_bytes() == bundled.getvalue()
 
 
 def test_cd_size_zero_with_data_descriptor_rejected(tmp_path):
