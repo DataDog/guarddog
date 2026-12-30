@@ -31,3 +31,13 @@ class TestDirectURLDependency:
             package_info, name="", path="", version="2.0.0"
         )
         assert matches == expected_matches
+
+    def test_npm_direct_url_optional_dependency(self):
+        package_info = deepcopy(NPM_PACKAGE_INFO)
+        package_info["versions"]["2.0.0"]["optionalDependencies"] = {
+            "foo": "http://asdf.com/asdf.tar.gz"
+        }
+        matches, _ = self.npm_detector.detect(
+            package_info, name="", path="", version="2.0.0"
+        )
+        assert matches

@@ -40,12 +40,13 @@ inject untrusted code or reduce the likelihood of a reproducible install.",
     ) -> tuple[bool, str]:
         findings = []
 
-        for dep_name, dep_version in (
-            package_info.get("versions", {})
-            .get(version, {})
-            .get("dependencies", {})
-            .items()
-        ):
+        version_info = package_info.get("versions", {}).get(version, {})
+        # npm installs optionalDependencies by default
+        dependencies = {
+            **version_info.get("dependencies", {}),
+            **version_info.get("optionalDependencies", {}),
+        }
+        for dep_name, dep_version in dependencies.items():
             # According to npm documentation, HTTP(s) and Git are accepted URL schemes when specifying dependencies:
             # https://docs.npmjs.com/cli/v10/configuring-npm/package-json#urls-as-dependencies
             # https://docs.npmjs.com/cli/v10/configuring-npm/package-json#git-urls-as-dependencies
