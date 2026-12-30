@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 
-from guarddog.utils.archives import safe_extract
+from guarddog.utils.archives import _is_path_contained, safe_extract
 
 FIXTURES = os.path.join(os.path.dirname(__file__), "resources", "archives")
 ENCRYPTED_ZIP = os.path.join(FIXTURES, "encrypted.zip")
@@ -206,3 +206,31 @@ def test_cd_size_zero_with_data_descriptor_rejected(tmp_path):
 
     with pytest.raises(ValueError, match="parser anomaly"):
         safe_extract(str(archive), str(tmp_path / "out"))
+
+
+def test_is_path_contained_accepts_real_child(tmp_path):
+    base = str(tmp_path / "innocentpkg")
+    os.makedirs(base)
+
+    assert _is_path_contained(base, os.path.join(base, "sub", "file.txt")) is True
+
+
+def test_is_path_contained_rejects_prefix_sibling(tmp_path):
+    # _is_unsafe_symlink used to decide containment with a plain
+    # `str.startswith(target_directory)`, which also matches sibling paths
+    # that merely share a string prefix, e.g. "/t/innocentpkg-ESCAPED" vs
+    # "/t/innocentpkg". _is_path_contained uses os.path.commonpath instead
+    # (matching tarsafe._is_contained) and correctly rejects this case.
+    base = str(tmp_path / "innocentpkg")
+    os.makedirs(base)
+    escaping = os.path.join(base, "..", "innocentpkg-ESCAPED", "pwned")
+
+    assert _is_path_contained(base, escaping) is False
+
+
+def test_is_path_contained_rejects_parent_traversal(tmp_path):
+    base = str(tmp_path / "innocentpkg")
+    os.makedirs(base)
+    escaping = os.path.join(base, "..", "..", "etc", "passwd")
+
+    assert _is_path_contained(base, escaping) is False
