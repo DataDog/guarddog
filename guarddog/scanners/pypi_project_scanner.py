@@ -39,6 +39,7 @@ class PypiRequirementsScanner(ProjectScanner):
         sanitized_lines = []
 
         for line in requirements:
+            line = line.strip()
             is_requirement = re.match(r"\w", line)
 
             if not is_requirement:
@@ -48,8 +49,7 @@ class PypiRequirementsScanner(ProjectScanner):
             if "\\" in line:
                 line = line.replace("\\", "")
 
-            stripped_line = line.strip()
-            sanitized_lines.append(stripped_line)
+            sanitized_lines.append(line.strip())
 
         return sanitized_lines
 

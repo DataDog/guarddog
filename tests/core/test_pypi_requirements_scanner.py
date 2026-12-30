@@ -4,6 +4,25 @@ import pathlib
 from guarddog.scanners.pypi_project_scanner import PypiRequirementsScanner
 
 
+def test_sanitize_requirements_with_indented_lines():
+    scanner = PypiRequirementsScanner()
+    requirements = [
+        "  flask==2.2.2  ",
+        "  # comment",
+        "\t",
+        "\t-r other.txt",
+        "\trequests==2.32.3",
+    ]
+
+    assert scanner._sanitize_requirements(requirements) == [
+        "flask==2.2.2",
+        "",
+        "",
+        "",
+        "requests==2.32.3",
+    ]
+
+
 # Regression test for https://github.com/DataDog/guarddog/issues/78
 def test_requirements_scanner():
     scanner = PypiRequirementsScanner()
