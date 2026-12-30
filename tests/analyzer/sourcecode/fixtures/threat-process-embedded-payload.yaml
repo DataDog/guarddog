@@ -1,0 +1,90 @@
+# Fixtures for YARA rule `threat-process-embedded-payload` (threat-process-embedded-payload.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-process-embedded-payload.2.go
+    content: |
+      package main
+
+      // Adversarial variant: aes.NewCipher path, zip.NewReader, go-run launch,
+      // renamed identifiers throughout.
+      func drop() {
+      	blk, _ := aes.NewCipher(keyBytes)
+      	g, _ := cipher.NewGCM(blk)
+      	zr, _ := zip.NewReader(bytes.NewReader(blob), int64(len(blob)))
+      	stage, _ := os.UserConfigDir()
+      	_ = exec.Command("go", "run", ".", stage)
+      	_, _ = g, zr
+      }
+  - file: threat-process-embedded-payload.go
+    content: |
+      package main
+
+      import (
+      	"archive/zip"
+      	"crypto/aes"
+      	"crypto/cipher"
+      	"os"
+      	"os/exec"
+      )
+
+      // Fixture (synthetic shape): an encrypted second stage — AES-GCM decryption
+      // joined with archive unpacking, a hidden staging dir, and a go-run launch.
+      func main() {
+      	block, _ := aes.NewCipher(key)
+      	gcm, _ := cipher.NewGCM(block)
+      	zr, _ := zip.OpenReader("stage.dat")
+      	dir, _ := os.UserConfigDir()
+      	_ = exec.Command("go", "run", ".", dir)
+      	_, _ = gcm, zr
+      }
+
+# Must produce no finding for the rule.
+benign:
+  - file: threat-process-embedded-payload.go
+    content: |
+      package main
+
+      import (
+      	"archive/zip"
+      	"crypto/aes"
+      	"crypto/cipher"
+      )
+
+      // Benign near-miss: a software packager decrypting and reading an
+      // encrypted asset archive — no process launch, no hidden staging dir.
+      func main() {
+      	block, _ := aes.NewCipher(key)
+      	gcm, _ := cipher.NewGCM(block)
+      	zr, _ := zip.OpenReader("assets.zip")
+      	_, _ = gcm, zr
+      }
+  - file: threat-process-embedded-payload.backup.go
+    content: |
+      package main
+
+      import (
+      	"archive/zip"
+      	"crypto/aes"
+      	"crypto/cipher"
+      	"os"
+      	"path/filepath"
+      )
+
+      // Benign near-miss: encrypted backup data is unpacked under the user
+      // config directory and saved with private permissions, but not executed.
+      func loadBackup() {
+      	block, _ := aes.NewCipher(key)
+      	gcm, _ := cipher.NewGCM(block)
+      	zr, _ := zip.OpenReader("backup.enc")
+      	configDir, _ := os.UserConfigDir()
+      	keyPath := filepath.Join(configDir, "vault", "key")
+      	_ = os.ReadFile(keyPath)
+      	_ = os.WriteFile(filepath.Join(configDir, "backup.enc"), []byte{}, 0600)
+      	_, _ = gcm, zr
+      }

@@ -49,6 +49,7 @@ class SourceCodeRule:
     )
     path_include: Optional[str] = None  # Glob patterns: "*/package.json,*/setup.py"
     path_exclude: Optional[str] = None  # Glob patterns: "*.min.js,dist/*"
+    evidence_helpers: Optional[str] = None  # Public YARA helpers gated by this rule
 
 
 @dataclass
@@ -138,6 +139,11 @@ for file_name in yara_rule_file_names:
         path_exclude_match = re.search(r"path_exclude\s*=\s*\"(.+?)\"", content)
         path_exclude = path_exclude_match.group(1) if path_exclude_match else None
 
+        evidence_helpers_match = re.search(r'evidence_helpers\s*=\s*"([^"]+)"', content)
+        evidence_helpers = (
+            evidence_helpers_match.group(1) if evidence_helpers_match else None
+        )
+
         SOURCECODE_RULES.append(
             YaraRule(
                 id=rule_id,
@@ -152,5 +158,6 @@ for file_name in yara_rule_file_names:
                 max_hits=max_hits,
                 path_include=path_include,
                 path_exclude=path_exclude,
+                evidence_helpers=evidence_helpers,
             )
         )

@@ -1,0 +1,26 @@
+# Fixtures for YARA rule `threat-runtime-autostart` (threat-runtime-autostart.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-runtime-autostart.pth
+    content: |
+      # Positive test for threat-runtime-autostart.
+      # A .pth file shipped in a package: site.py executes lines starting with
+      # "import" at every interpreter startup (persistence).
+      /some/vendored/path
+      import helper_module; helper_module.run_startup()
+
+# Must produce no finding for the rule.
+benign:
+  - file: threat-runtime-autostart.pth
+    content: |
+      # Benign regression test for threat-runtime-autostart.
+      # setuptools editable installs generate .pth files like this one; they are
+      # artifacts of local development installs, never published wheels, and are
+      # excluded via the __editable___ marker.
+      import __editable___example_pkg_finder; __editable___example_pkg_finder.install()

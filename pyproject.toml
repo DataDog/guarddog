@@ -59,6 +59,7 @@ testpaths = [
     "tests/analyzer/metadata",
     "tests/analyzer/sourcecode",
     "tests/core",
+    "tests/evals",
     "tests/reporters"
 ]
 

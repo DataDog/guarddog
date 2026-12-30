@@ -9,7 +9,10 @@ rule threat_network_reverse_shell
         specificity = "high"
         sophistication = "medium"
         max_hits = 3
-        path_include = "*.py,*.pyx,*.pyi,*.pth,*.js,*.ts,*.jsx,*.tsx,*.mjs,*.cjs,*.sh,*.rb"
+        path_include = "*.py,*.pyx,*.pyi,*.pth,*.js,*.ts,*.jsx,*.tsx,*.mjs,*.cjs,*.sh,*.rb,*.go"
+        // Go test files are excluded: they legitimately dial, download and
+        // shell out, and they are never compiled into downstream builds
+        path_exclude = "*_test.go"
 
     strings:
         // Bash reverse shells
@@ -32,8 +35,14 @@ rule threat_network_reverse_shell
         // Common reverse shell function names
         $func_reverse_shell = /def\s+(reverse_shell|rev_shell|connect_back|backdoor)\s*\(/ nocase
 
+        // Go: socket-to-command stdio wiring (cmd.Stdin/Stdout/Stderr = conn)
+        $go_stdio_wire = /\.(Stdin|Stdout|Stderr)\s*=\s*\w+/
+        $go_dial = /\.Dial\s*\(\s*['"]tcp['"]|net\.Dial\s*\(/
+        $go_exec_cmd = /exec\.Command(Context)?\s*\(/
+
     condition:
         any of ($bash_*, $nc_*, $ncat_*) or
         ($py_socket_connect and ($py_pty_spawn or $py_subprocess_shell or $py_socket_exec or $py_socket_eval)) or
-        $func_reverse_shell
+        $func_reverse_shell or
+        (ecosystem == "go" and $go_dial and $go_stdio_wire and $go_exec_cmd)
 }

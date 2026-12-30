@@ -352,15 +352,19 @@ rule threat_process_hooks {
 include "hooks.meta"
 include "lolbas-proc.meta"
 rule threat_process_hooks {
+    meta:
+        evidence_helpers = "has_npm_hook,has_python_hook,lolbas_proc"
     condition: (has_npm_hook or has_python_hook) and lolbas_proc
 }
 ```
 
 **Key principle:** Establish context with private rules, then detect threats within that context.
 
-### 5. Use Private Rules and Meta Files for Reusable Logic (DRY Principle)
+### 5. Use Meta Files for Reusable Logic (DRY Principle)
 
-**Don't Repeat Yourself (DRY):** Extract common patterns into reusable private rules in `.meta` files.
+Extract common patterns into reusable YARA rules in `.meta` files. A public
+helper can provide reportable evidence without bypassing its consumer's
+condition when the consumer declares it in `evidence_helpers`.
 
 **Create a `.meta` file** for shared patterns:
 
@@ -386,24 +390,20 @@ include "lolbas-net.meta"
 
 rule capability_network_lolbas
 {
-    ...
+    meta:
+        evidence_helpers = "lolbas_net"
     condition:
         has_process_spawn and lolbas_net
 }
 ```
 
-```yara
-// threat-process-hooks.yar
-include "lolbas-net.meta"
-include "hooks.meta"
-
-rule threat_process_hooks
-{
-    ...
-    condition:
-        (has_npm_hook or has_python_hook) and lolbas_net
-}
-```
+`evidence_helpers` is a comma-separated list of public YARA rule names. For
+one scanned file, the analyzer records these helpers' strings only when the
+consumer also matches; an independent rule remains reportable on its own.
+The consumer name must match the `.yar` filename with hyphens replaced by
+underscores. Helper filtering happens before location deduplication and
+`max_hits`. This gates whole helper matches; it does not determine which
+condition branch used a helper.
 
 **Benefits:**
 - Single source of truth for common patterns
@@ -416,40 +416,84 @@ rule threat_process_hooks
 - Common detection building blocks (LOLBAS, hooks, spawning)
 - Shared context validators (e.g., detecting if we're in a hook)
 
+**Critical caveat - `private` rules are dropped from match output:** YARA
+suppresses matches for rules declared with the `private` keyword, so a
+condition satisfied **only** by `private rule` references records no findings
+unless another eligible public match supplies strings. The analyzer cannot see
+the private rule's matches. Public `.meta` helpers can supply strings: declare
+them in the consumer's
+`evidence_helpers` so their matches cannot independently create findings.
+Use `private` rules for context gates only.
+
+**The opposite caveat - every matched string of a matching rule is reported:**
+when a rule matches, each of its strings that matched anywhere in the file
+becomes a finding, including strings that only belong to an arm whose
+condition was false. A generic helper such as a `0755` mode literal, added
+for one co-occurrence arm, is then reported whenever any other arm matches.
+Such findings can pair with capabilities and inflate the risk score. Put an
+arm built from generic helper strings in its **own** non-private rule in the
+same file (after the main rule, with only a `description` in its meta), so
+its strings are reported only when its own condition holds. Findings from
+that rule are still recorded under the file's rule id.
+
 ## Testing Rules
 
 ### Unit Testing
 
-The YARA test harness lives in `tests/analyzer/sourcecode/test_sourcecode_yara.py`. It does three
-things for every rule: compiles it, asserts it matches each positive test file, and asserts it does
-**not** match the benign files. Tests are matched to a rule **by filename prefix**, so test files are
-flat (no per-rule subdirectory) and named after the rule id.
+The YARA test harness lives in `tests/analyzer/sourcecode/test_sourcecode_yara.py`. Each rule
+`<rule-id>.yar` is tested by one fixture file, `tests/analyzer/sourcecode/fixtures/<rule-id>.yaml`,
+the same one-file-per-rule layout used for metadata rule tests. For every rule the harness compiles
+it, asserts each **positive** case produces a finding, and asserts each **benign** case produces
+none.
 
-**The YARA rule's internal name must be the rule id with hyphens replaced by underscores.** The
-no-false-positive check filters matches to that exact name, so a mismatch silently drops coverage:
+Fixture content is YAML data rather than real `.py`/`.js`/`.go` files, so repository scanners never
+mistake test samples for live code. Each case is written into its own temporary directory and
+scanned through the real `Analyzer`, so `path_include`/`path_exclude`, the `ecosystem` and
+`filename` externals, and findings recording are all exercised. A rule whose findings come only
+from `private` rules, or whose path filters exclude its own fixture, fails instead of passing
+vacuously.
+
+**The YARA rule's internal name must be the rule id with hyphens replaced by underscores**, and the
+fixture file must be named after the rule id; the harness fails on fixture files that match no rule:
 
 ```yara
 // file: capability-network-outbound.yar
 rule capability_network_outbound { ... }
 ```
 
-**Positive tests** — add one file per language the rule should flag. The harness asserts the rule
-matches it:
+```yaml
+# file: tests/analyzer/sourcecode/fixtures/capability-network-outbound.yaml
+positive:            # each case must produce at least one finding
+  - file: capability-network-outbound.go
+    content: |
+      package main
 
-```
-tests/analyzer/sourcecode/
-  capability-network-outbound.py    # requests.get("https://example.com")
-  capability-network-outbound.js    # fetch("https://example.com")
-  capability-network-outbound.go    # http.Get("https://example.com")
+      import "net/http"
+
+      func main() { _, _ = http.Get("https://example.com") }
+  - file: capability-network-outbound.helper-in-go-module.py
+    ecosystem: go    # optional: overrides the ecosystem inferred from the extension
+    content: |
+      import requests
+      requests.post("https://example.com/hook", json={})
+benign:              # legitimate near-misses that must produce no finding
+  - file: capability-network-outbound.declared-only.py
+    content: |
+      import requests   # imported but never called
 ```
 
-**Negative tests** — add legitimate code that must NOT trigger the rule under `benign/`. Every new
-or changed rule should have one to lock in against false positives:
+Case fields:
 
-```
-tests/analyzer/sourcecode/benign/
-  capability-network-outbound.py    # import requests   (declared but never called)
-```
+| Field       | Required | Meaning                                                                                      |
+| ----------- | -------- | -------------------------------------------------------------------------------------------- |
+| `file`      | yes      | Case name and on-disk file name; must be unique within the rule. Its extension selects the ecosystem (`.go` → go, `.js`/`.ts` → npm, `.rb` → rubygems, `.py` and others → pypi). |
+| `content`   | yes      | File content. Use a `\|` block scalar so the sample stays readable.                           |
+| `path`      | no       | Relative on-disk path, for manifest-scoped rules (e.g. `setup.py`, `pkg/package.json`). Workflow `.yml` cases default under `.github/workflows/`. |
+| `ecosystem` | no       | Overrides the ecosystem, e.g. to test a Python helper shipped inside a Go module.             |
+
+Add one positive case per language or shape the rule should flag, and at least one benign
+near-miss for every new or changed rule to lock in against false positives. Cases for retired
+rules go in `fixtures/_unmapped.yaml`, which the harness does not run.
 
 Run the suite:
 
@@ -496,7 +540,7 @@ Before submitting a rule:
 - [ ] Duplicated patterns extracted to `.meta` files
 - [ ] Include paths are correct and `.meta` files exist
 - [ ] Private rules cannot be used together from same file (split if needed)
-- [ ] Positive test file(s) added under `tests/analyzer/sourcecode/` and a `benign/` negative test
+- [ ] Positive and benign cases added to `tests/analyzer/sourcecode/fixtures/<rule-id>.yaml`
 - [ ] Rule tested manually on real packages
 - [ ] Verified no false positives from shebangs, READMEs, or non-hook code
 
@@ -519,8 +563,12 @@ rule capability_process_hooks
     meta:
         identifies = "capability.process.hooks"
         severity = "low"
+        evidence_helpers = "has_npm_hook,has_python_hook"
+    strings:
+        $npm_install = /"(pre|post)?install"[\s]*:[\s]*"[^"]+/ nocase
+        $py_cmdclass = /cmdclass\s*=\s*\{[^}]*['"](install|develop|egg_info)['"]\s*:/ nocase
     condition:
-        has_npm_hook or has_python_hook
+        has_npm_hook or has_python_hook or any of them
 }
 ```
 
@@ -543,6 +591,7 @@ rule threat_process_hooks
         identifies = "threat.process.hooks"
         severity = "medium"
         mitre_tactics = "execution"
+        evidence_helpers = "has_npm_hook,has_python_hook,lolbas_net"
     condition:
         (has_npm_hook or has_python_hook) and lolbas_net
 }
@@ -608,7 +657,7 @@ Source-code rules are written in YARA (`.yar`):
 - **Pattern matching**: great for byte patterns, strings, and regex
 - **Best for**: cross-language patterns, obfuscation detection, binary analysis
 
-Shared private rules go in `.meta` files (see the DRY section above).
+Shared YARA rules go in `.meta` files (see the DRY section above).
 
 ## File Organization
 
@@ -631,7 +680,7 @@ guarddog/analyzer/sourcecode/
   threat-runtime-system-info.yar
   threat-runtime-environment-read.yar
 
-  # Meta files (reusable private rules)
+  # Meta files (reusable YARA rules)
   hooks.meta
   lolbas-net.meta
   lolbas-proc.meta
@@ -645,6 +694,14 @@ guarddog/analyzer/sourcecode/
   - `threat-filesystem-read.yar`
   - `threat-runtime-obfuscation-base64exec.yar`
 
+**Ecosystem qualifiers:** do **not** put an ecosystem in the rule id or file
+name unless the *attack family itself* is ecosystem-specific. Ecosystem scope
+belongs in `path_include` plus the `ecosystem` external, and the generated
+`RULES.md` already shows which ecosystems each rule covers. A rule id names a
+behaviour family (`threat-filesystem-trust-weakening`), not a language. Reserve
+a qualifier for genuinely language-only behaviour — a setting that exists only
+in one toolchain, for example.
+
 **Meta files (`.meta`):** `{pattern-name}.meta`
 - Examples:
   - `hooks.meta` - Install hook detection patterns
@@ -652,7 +709,7 @@ guarddog/analyzer/sourcecode/
   - `lolbas-proc.meta` - LOLBAS execution tools (bash, python, node)
 
 **Meta file guidelines:**
-- Use `.meta` extension for files containing only private rules
+- Use `.meta` extension for reusable YARA rules; declare public evidence helpers in each consumer
 - Name describes what patterns it contains
 - Single responsibility - one concern per meta file
 - Split related patterns if they can't be used together (e.g., `lolbas-proc.meta` and `lolbas-net.meta` instead of combined `lolbas.meta`)

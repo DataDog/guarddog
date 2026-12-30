@@ -1,0 +1,72 @@
+# Fixtures for YARA rule `threat-runtime-obfuscation-general` (threat-runtime-obfuscation-general.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-runtime-obfuscation-general.js
+    content: |
+      // Obfuscated JavaScript patterns that MUST trigger threat-runtime-obfuscation-general
+
+      // String built from a long list of numeric char codes (decimal)
+      var cmd = String.fromCharCode(99, 117, 114, 108, 32, 104, 116, 116, 112, 58, 47, 47, 101, 118, 105, 108);
+
+      // Same technique with hex literals, spread across lines
+      var payload = String.fromCharCode(
+        0x63, 0x75, 0x72, 0x6c,
+        0x20, 0x68, 0x74, 0x74,
+        0x70, 0x3a, 0x2f, 0x2f
+      );
+
+# Must produce no finding for the rule.
+benign:
+  - file: threat-runtime-obfuscation-general.js
+    content: |
+      // Legitimate JavaScript that should NOT trigger threat-runtime-obfuscation-general
+
+      // Decoding bytes returned by an API into a string, spread over multiple lines.
+      // The fromCharCode argument is long but is a readable expression, not a list
+      // of numeric char codes (reported as a false positive in issue #793).
+      const checks = {
+        "key starts with expected prefix": (msgs) =>
+          String.fromCharCode(
+            ...registry.deserialize({
+              data: msgs[0].key,
+              schemaType: SCHEMA_TYPE_BYTES,
+            }),
+          ).startsWith("test-id-"),
+      };
+
+      // Converting a typed array to a string, a common decoding idiom.
+      function bytesToString(bytes) {
+        return String.fromCharCode.apply(null, new Uint8Array(bytes));
+      }
+
+      // Spread of a computed array with a long variable name.
+      const decoded = String.fromCharCode(...utf16CodeUnitsFromNetworkResponseBuffer);
+
+      // Legitimate unicode usage with a handful of explicit char codes.
+      const emoji = String.fromCharCode(0xd83d, 0xde00);
+      const arrows = String.fromCharCode(8592, 8593, 8594, 8595);
+  - file: threat-runtime-obfuscation-general.py
+    content: |
+      # Legitimate code that should NOT trigger threat-runtime-obfuscation-general
+
+      # Linter/AST tool referencing builtins as a string (not via getattr)
+      SPECIAL_BUILTINS = ("__builtins__",)
+      if mod not in (None, "builtins", "__builtins__"):
+          pass
+
+      # Normal string with a few hex escapes (not obfuscation -- below 30 threshold)
+      header = b"\x89PNG\r\n\x1a\n"
+      magic = b"\x00\x00\x01\x00"
+
+      # Crypto test vectors with hex escapes (below 30 consecutive)
+      digest = b"\x02\x82\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+
+      # Tokenizer converting codepoints (chr loop)
+      cs = [chr(n) for n in range(256)]
+      result = "".join(chr(x) for x in encoded_bytes)

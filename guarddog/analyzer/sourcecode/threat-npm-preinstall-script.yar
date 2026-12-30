@@ -10,7 +10,9 @@ rule threat_npm_preinstall_script
         sophistication = "low"
 
         max_hits = 1
-        path_include = "*/package.json"
+        // root-level package.json must match too: a "*/package.json"-only
+        // pattern never selects the manifest of a real npm package
+        path_include = "package.json,*/package.json"
 
     strings:
         $preinstall = /"preinstall"[\s]*:[\s]*"[^"]+/ nocase

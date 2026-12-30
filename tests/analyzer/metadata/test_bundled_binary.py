@@ -6,13 +6,12 @@ import pytest
 from guarddog.analyzer.metadata.bundled_binary import BundledBinary
 from guarddog.analyzer.metadata.npm import NPMBundledBinary
 from guarddog.analyzer.metadata.pypi import PypiBundledBinary
-from tests.analyzer.metadata.resources.sample_project_info import (
-    PYPI_PACKAGE_INFO,
-    generate_pypi_project_info,
-)
+from guarddog.analyzer.metadata.rubygems import RubyGemsBundledBinary
+from tests.analyzer.metadata.resources.sample_project_info import PYPI_PACKAGE_INFO
 
 pypi_detector = PypiBundledBinary()
 npm_detector = NPMBundledBinary()
+rubygems_detector = RubyGemsBundledBinary()
 
 
 class TestBundleBinary:
@@ -93,6 +92,31 @@ class TestBundleBinary:
         [
             (pypi_detector),
             (npm_detector),
+            (rubygems_detector),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("magic", "kind"),
+        [
+            (b"\xce\xfa\xed\xfe", "macho32_le"),
+            (b"\xcf\xfa\xed\xfe", "macho64_le"),
+        ],
+    )
+    def test_little_endian_macho(self, detector: BundledBinary, magic, kind):
+        with tempfile.TemporaryDirectory() as dir:
+            full_path = os.path.join(dir, "package")
+            os.mkdir(full_path)
+            with open(os.path.join(full_path, "darwin.bin"), "wb") as f:
+                f.write(magic + b"\x00" * 64)
+            matches, message = detector.detect({}, dir)
+            assert matches
+            assert kind in message
+
+    @pytest.mark.parametrize(
+        "detector",
+        [
+            (pypi_detector),
+            (npm_detector),
         ],
     )
     def test_plain(self, detector: BundledBinary):
@@ -115,7 +139,7 @@ class TestBundleBinary:
         with tempfile.TemporaryDirectory() as dir:
             full_path = os.path.join(dir, "package")
             os.mkdir(full_path)
-            with open(os.path.join(full_path, "some_file"), "w") as f:
+            with open(os.path.join(full_path, "some_file"), "w"):
                 pass
             matches, _ = detector.detect({}, dir)
             assert not matches

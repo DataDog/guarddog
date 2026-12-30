@@ -1,0 +1,25 @@
+# Fixtures for YARA rule `threat-network-outbound-shady-links` (threat-network-outbound-shady-links.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-network-outbound-shady-links.py
+    content: |
+      # Positive test for threat-network-outbound-shady-links.
+      # Exfiltration via a Discord webhook and a URL shortener.
+      WEBHOOK = "https://discord.com/api/webhooks/123456789/abcdefghijklmnop"
+      SHORT = "https://bit.ly/xyz123"
+
+# Must produce no finding for the rule.
+benign:
+  - file: threat-network-outbound-shady-links.py
+    content: |
+      # Benign regression test for threat-network-outbound-shady-links.
+      # Discord invite links and shields.io badges are not exfiltration channels
+      # (only the Discord webhook API path is). (FP from pytest README/METADATA.)
+      DISCORD_INVITE = "https://discord.com/invite/pytest-dev"
+      DISCORD_BADGE = "https://img.shields.io/badge/Discord-pytest--dev-blue"

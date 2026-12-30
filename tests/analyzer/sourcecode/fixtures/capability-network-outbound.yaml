@@ -1,0 +1,136 @@
+# Fixtures for YARA rule `capability-network-outbound` (capability-network-outbound.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: capability-network-outbound.client-method.go
+    content: |
+      package main
+
+      import "net/http"
+
+      func ping(u string) {
+      	c := &http.Client{}
+      	_, _ = c.Get(u)
+      }
+  - file: capability-network-outbound.dialer-method.go
+    content: |
+      package main
+
+      import (
+      	"context"
+      	"net"
+      )
+
+      func connect(ctx context.Context, addr string) {
+      	d := net.Dialer{}
+      	_, _ = d.DialContext(ctx, "tcp", addr)
+      }
+  - file: capability-network-outbound.go
+    content: |
+      package main
+
+      import "net"
+
+      // Positive fixture for capability-network-outbound: raw socket dialing and
+      // DNS resolution calls.
+      func main() {
+      	conn, err := net.Dial("tcp", "example.com:80")
+      	if err != nil {
+      		return
+      	}
+      	conn.Close()
+      	d := net.Dialer{}
+      	_ = d
+      	_, _ = net.LookupTXT("example.com")
+      	_ = net.DialTimeout("tcp", "example.com:443", 0)
+      }
+  - file: capability-network-outbound.go-substring-in-python.py
+    content: |
+      import requests
+
+      # Go side: http.Post("https://example.invalid/hook", ...)
+      requests.post("https://example.invalid/hook", json={})
+  - file: capability-network-outbound.helper-in-go-module.py
+    ecosystem: go
+    content: |
+      import requests
+
+      requests.post("https://example.invalid/hook", json={})
+  - file: capability-network-outbound.tls-dial.go
+    content: |
+      package main
+
+      import "crypto/tls"
+
+      func connect(addr string) {
+      	conn, _ := tls.Dial("tcp", addr, &tls.Config{})
+      	_ = conn
+      }
+  - file: capability-network-outbound.websocket-default-dialer.go
+    content: |
+      package main
+
+      import "github.com/gorilla/websocket"
+
+      func connect(u string) {
+      	conn, _, _ := websocket.DefaultDialer.Dial(u, nil)
+      	_ = conn
+      }
+  - file: capability-network-outbound.websocket-dial.go
+    content: |
+      package main
+
+      import (
+      	"context"
+
+      	"nhooyr.io/websocket"
+      )
+
+      func connect(ctx context.Context, u string) {
+      	conn, _, _ := websocket.Dial(ctx, u, nil)
+      	_ = conn
+      }
+
+# Must produce no finding for the rule.
+benign:
+  - file: capability-network-outbound.dialer-and-once.go
+    content: |
+      package main
+
+      import (
+      	"net"
+      	"sync"
+      )
+
+      // Configuration only: a dialer value is declared and a sync.Once runs
+      // local initialization, but nothing dials or sends.
+      var d = net.Dialer{}
+      var once sync.Once
+
+      func setup() { once.Do(initConfig) }
+  - file: capability-network-outbound.go
+    content: |
+      package main
+
+      import "net"
+
+      // Benign fixture for capability-network-outbound: imports net and declares a
+      // dialer-typed variable without any dial, resolve, or transfer call.
+      var pending net.Dialer
+
+      func main() {
+      	_ = pending
+      }
+  - file: capability-network-outbound.tls-config-only.go
+    content: |
+      package main
+
+      import "crypto/tls"
+
+      // TLS settings declared for a server; nothing connects out.
+      var cfg = &tls.Config{MinVersion: tls.VersionTLS12}

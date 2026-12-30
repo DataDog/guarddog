@@ -10,7 +10,9 @@ rule threat_process_hooks
         sophistication = "low"
 
         max_hits = 1
-        path_include = "*/package.json,*/setup.py"
+        // root-level manifests must match too: a "*/package.json"-only
+        // pattern never selects the package.json of a real npm package
+        path_include = "package.json,*/package.json,setup.py,*/setup.py"
 
     strings:
         // npm install hooks (exclude prepare/prepack - build lifecycle, not attack vectors)

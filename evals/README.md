@@ -101,7 +101,7 @@ Prioritizes compromised_lib packages (supply chain attacks) which are rare and h
 |------|---------|-------------|
 | `--work-dir` | `evals/workdir` | Working directory for all data/results/reports |
 | `--phase` | `all` | `all` runs both benchmarks + report; `report` regenerates from cached results |
-| `--ecosystems` | `pypi npm` | Ecosystems to evaluate |
+| `--ecosystems` | `pypi npm` | Ecosystems to evaluate (`pypi`, `npm`) |
 | `--benign-packages` | `1000` | Top N legitimate packages per ecosystem |
 | `--workers` | `10` | Parallel scan threads |
 | `--threshold` | `5.0` | Risk score threshold for "detected" classification |
@@ -215,6 +215,8 @@ uv run evals/recall.py --regenerate-samples --samples-per-ecosystem 100
 | `--timeout` | `120` | Per-package timeout in seconds |
 | `--dataset-path` | none | Local clone of the malicious dataset (skip downloads) |
 | `--no-sandbox` | off | Skip Nono sandbox (DANGEROUS) |
+| `--ecosystems` | `pypi npm` | Ecosystems to scan/regenerate (`pypi`, `npm`, `go`) |
+| `--samples-file` | none | Local sample inventory (JSON) to scan instead of `recall_samples.json`; skips the fetch phase, so the zips must already be staged in `<work-dir>/malicious_zips/<ecosystem>/` |
 | `--samples-per-ecosystem` | `250` | Total samples per ecosystem when regenerating |
 
 ## Interpreting results
@@ -223,3 +225,36 @@ uv run evals/recall.py --regenerate-samples --samples-per-ecosystem 100
 - **Score distribution (recall)**: on malicious packages, scores should skew high. Low-scoring malicious packages are false negatives.
 - **Threshold sweep**: the combined report shows precision/recall/F1 at every integer threshold, helping pick the right operating point.
 - **By category**: compromised_lib (backdoored real packages) are harder to detect than malicious_intent (purpose-built malware). Track both separately.
+
+## Scanning a local sample inventory
+
+`--samples-file` lets the recall pipeline run against a locally staged,
+version-pinned corpus instead of downloading from the dataset. The inventory
+is a JSON object with a `samples` array; each entry carries the same fields as
+`recall_samples.json` (`package`, `ecosystem`, `category`, `zip_path`) plus any
+provenance fields you want to keep alongside the result.
+
+```bash
+# Use paths for your own local inventory and staged ZIP workspace.
+SAMPLES_FILE=/path/to/local-samples.json
+WORK_DIR=/path/to/staged-evaluation
+
+# ZIPs must already exist under "$WORK_DIR/malicious_zips/<ecosystem>/".
+uv run evals/recall.py --phase scan --ecosystems pypi npm \
+    --samples-file "$SAMPLES_FILE" --work-dir "$WORK_DIR"
+uv run evals/recall.py --phase report --ecosystems pypi npm \
+    --samples-file "$SAMPLES_FILE" --work-dir "$WORK_DIR"
+```
+
+The fetch phase is skipped when `--samples-file` is given. Both the scan and
+report phases use the same selection: an empty selection fails loudly instead
+of producing a zero-sample report, and the report counts only cached results
+for samples in the selected inventory (selected samples with no result yet
+are listed as a warning). Per-sample metadata sidecars
+(`<work-dir>/metadata/<ecosystem>/<case>.json`, containing `name` and
+`version`) are picked up automatically when present, which lets metadata
+detectors run for local directories; the sandboxed worker is granted read
+access to the sidecar wherever it lives.
+
+Treat a locally assembled corpus as a development/regression set, not an
+unbiased holdout: report its size and composition alongside any recall figure.

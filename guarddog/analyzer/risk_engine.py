@@ -304,15 +304,17 @@ def form_risks_from_findings(findings: List[Finding]) -> List[Risk]:
     """
     from collections import defaultdict
 
-    # Group findings by rule_name to apply max_hits per rule
-    findings_by_rule = defaultdict(list)
+    # Group findings by (rule, file) to apply max_hits per file: a cap consumed by
+    # benign files must not discard evidence found later in the payload file, and
+    # a rule may legitimately report up to max_hits findings in each file.
+    findings_by_rule_file = defaultdict(list)
     for finding in findings:
-        findings_by_rule[finding.rule_name].append(finding)
+        findings_by_rule_file[(finding.rule_name, finding.file_path)].append(finding)
 
-    # Apply max_hits limit per rule
+    # Apply max_hits limit per (rule, file)
     limited_findings = []
-    for rule_name, rule_findings in findings_by_rule.items():
-        # Get max_hits from first finding of this rule (all have same value)
+    for (_rule_name, _file_path), rule_findings in findings_by_rule_file.items():
+        # Get max_hits from first finding of the rule (all have same value)
         max_hits = rule_findings[0].max_hits
 
         if max_hits is not None and len(rule_findings) > max_hits:
@@ -322,9 +324,50 @@ def form_risks_from_findings(findings: List[Finding]) -> List[Risk]:
             # Take all findings
             limited_findings.extend(rule_findings)
 
-    # Now form risks from the limited findings
+    # Index only the first capability for each compatibility key. Original
+    # positions preserve the legacy first-match choice when exact and general
+    # detail capabilities are both compatible.
     capabilities = [f for f in limited_findings if f.type == "capability"]
     threats = [f for f in limited_findings if f.type == "threat"]
+    first_capability = capabilities[0] if capabilities else None
+    capability_by_category: dict[object, tuple[int, Finding]] = {}
+    capability_by_category_detail: dict[object, tuple[int, Finding]] = {}
+    capability_by_file_category: dict[object, tuple[int, Finding]] = {}
+    capability_by_file_category_detail: dict[object, tuple[int, Finding]] = {}
+
+    for index, capability in enumerate(capabilities):
+        category = capability.category
+        detail = capability.detail
+        file_path = capability.file_path
+        entry = (index, capability)
+        capability_by_category.setdefault(category, entry)
+        capability_by_category_detail.setdefault((category, detail), entry)
+        capability_by_file_category.setdefault((file_path, category), entry)
+        capability_by_file_category_detail.setdefault(
+            (file_path, category, detail), entry
+        )
+
+    def first_compatible_capability(
+        category_index: dict[object, tuple[int, Finding]],
+        detail_index: dict[object, tuple[int, Finding]],
+        category_key: object,
+        exact_key: object,
+        general_key: object,
+        detail: Optional[str],
+    ) -> Optional[Finding]:
+        if detail is None:
+            entry = category_index.get(category_key)
+        else:
+            candidates = [
+                entry
+                for entry in (
+                    detail_index.get(general_key),
+                    detail_index.get(exact_key),
+                )
+                if entry is not None
+            ]
+            entry = min(candidates, key=lambda candidate: candidate[0], default=None)
+        return entry[1] if entry is not None else None
 
     risks = []
 
@@ -353,21 +396,30 @@ def form_risks_from_findings(findings: List[Finding]) -> List[Risk]:
             )
             continue
 
-        # Find matching capability — prefer same file, then cross-file same category,
-        # then cross-category (weaker correlation)
-        same_file_cap = None
+        # Prefer a compatible capability in the same file, then the first
+        # compatible capability anywhere. If none exists, preserve the legacy
+        # fallback to the first capability as a weak cross-category correlation.
+        same_file_cap = first_compatible_capability(
+            capability_by_file_category,
+            capability_by_file_category_detail,
+            (threat.file_path, threat.category),
+            (threat.file_path, threat.category, threat.detail),
+            (threat.file_path, threat.category, None),
+            threat.detail,
+        )
         cross_file_cap = None
         cross_category_cap = None
-        for capability in capabilities:
-            if can_form_risk(threat, capability):
-                if capability.file_path == threat.file_path:
-                    same_file_cap = capability
-                    break
-                elif cross_file_cap is None:
-                    cross_file_cap = capability
-            elif cross_category_cap is None:
-                # Any capability can form a weak cross-category risk
-                cross_category_cap = capability
+        if same_file_cap is None:
+            cross_file_cap = first_compatible_capability(
+                capability_by_category,
+                capability_by_category_detail,
+                threat.category,
+                (threat.category, threat.detail),
+                (threat.category, None),
+                threat.detail,
+            )
+            if cross_file_cap is None:
+                cross_category_cap = first_capability
 
         matched_cap = same_file_cap or cross_file_cap
         if matched_cap:
@@ -502,8 +554,56 @@ def has_credential_access_with_exfil(risks: List[Risk]) -> bool:
 
 
 def calculate_risk_score(risks: List[Risk]) -> RiskScore:
+    """Score all risks, with a floor from the medium/high-specificity subset."""
+    full_score = _calculate_risk_score_for_subset(risks)
+    strong_risks = [
+        risk for risk in risks if risk.specificity in (Level.MEDIUM, Level.HIGH)
+    ]
+    strong_score = _calculate_risk_score_for_subset(strong_risks)
+
+    if strong_score.score > full_score.score:
+        selected_score = strong_score
+        score_selected = "strong_signal_floor"
+    else:
+        selected_score = full_score
+        score_selected = "all_risks"
+
+    breakdown = dict(selected_score.score_breakdown)
+    breakdown.update(
+        {
+            "score_selected": score_selected,
+            "unfloored_score": full_score.score,
+            "strong_signal_score": strong_score.score,
+            "total_risk_count": len(risks),
+            "scored_risk_count": len(selected_score.risks),
+            "strong_signal_risk_count": len(strong_risks),
+            "unfloored_num_stages": full_score.score_breakdown.get("num_stages", 0),
+            "unfloored_has_source_code_risks": full_score.score_breakdown.get(
+                "has_source_code_risks", False
+            ),
+            "strong_signal_num_stages": strong_score.score_breakdown.get(
+                "num_stages", 0
+            ),
+            "strong_signal_has_source_code_risks": strong_score.score_breakdown.get(
+                "has_source_code_risks", False
+            ),
+        }
+    )
+    return RiskScore(
+        score=selected_score.score,
+        label=selected_score.label,
+        risks=full_score.risks,
+        findings=full_score.findings,
+        score_breakdown=breakdown,
+    )
+
+
+def _calculate_risk_score_for_subset(risks: List[Risk]) -> RiskScore:
     """
-    Calculate final risk score using Factor Rating method
+    Calculate a gated Factor Rating score for one set of risks.
+
+    The public scorer evaluates both all risks and the medium/high-specificity
+    subset so repeated low-specificity findings cannot dilute stronger evidence.
 
     Scoring factors (weights):
     - Severity (30%): Highest severity finding

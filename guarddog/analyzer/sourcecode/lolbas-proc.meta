@@ -1,6 +1,4 @@
-// Private rule for LOLBAS process execution tools detection
-// These patterns are reused across multiple threat and capability rules
-// Patterns require invocation context: flags, paths, file arguments, or piping
+// Invocation context reduces matches on tool names mentioned as ordinary text.
 
 rule lolbas_proc
 {

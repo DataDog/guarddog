@@ -1,0 +1,29 @@
+# Fixtures for YARA rule `threat-runtime-obfuscation-hidden-code` (threat-runtime-obfuscation-hidden-code.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-runtime-obfuscation-hidden-code.js
+    content: |
+      // ruleid: threat-runtime-obfuscation-hidden-code
+      export { foo } from './foo';                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    global['_V']='1';global['r']=require;(function(){var d=require('zlib');})();
+      const run = () => {};                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    eval(atob('Zm9v'));
+
+# Must produce no finding for the rule.
+benign:
+  - file: threat-runtime-obfuscation-hidden-code.js
+    content: |
+      // Legitimate module: normal require, global assignment by name, and indented code.
+      const fs = require('fs');
+      global.myCache = global.myCache || {};
+
+      function load(name) {
+              const mod = require(name);
+              return mod;
+      }
+
+      module.exports = { load };

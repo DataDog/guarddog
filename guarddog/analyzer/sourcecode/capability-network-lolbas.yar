@@ -28,6 +28,7 @@ rule capability_network_lolbas
         severity = "low"
         specificity = "low"
         sophistication = "low"
+        evidence_helpers = "lolbas_net"
 
         max_hits = 1
         path_include = "*.py,*.pyx,*.pyi,*.pth,*.js,*.ts,*.jsx,*.tsx,*.mjs,*.cjs,*.go"
@@ -40,5 +41,6 @@ rule capability_network_lolbas
         $socat = /['"][^'"]*\bsocat\b[^'"]*['"]/ nocase
 
     condition:
-        has_process_spawn and (lolbas_net or any of ($certutil, $bitsadmin, $powershell_*, $socat))
+        has_process_spawn and
+        (any of ($certutil, $bitsadmin, $powershell_*, $socat) or lolbas_net)
 }

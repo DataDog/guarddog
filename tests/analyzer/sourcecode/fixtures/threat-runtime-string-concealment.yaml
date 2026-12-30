@@ -1,0 +1,59 @@
+# Fixtures for YARA rule `threat-runtime-string-concealment` (threat-runtime-string-concealment.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-runtime-string-concealment.2.go
+    content: |
+      package main
+
+      // Adversarial variant: strings.Join over strconv.Itoa outputs, different
+      // constant names, whitespace changes.
+      var serverPort = 443
+      var serverHost = 93
+
+      func main() {
+      	addr := strings.Join([]string{strconv.Itoa(serverHost), strconv.Itoa(serverPort)}, ":")
+      	_ = exec.Command("/bin/sh", "-c", reconstruct(addr))
+      }
+  - file: threat-runtime-string-concealment.go
+    content: |
+      package main
+
+      import (
+      	"os/exec"
+      	"strconv"
+      )
+
+      // Fixture (synthetic shape): commands and endpoints rebuilt from constant
+      // tables and index shuffles, then executed.
+      var MaxMemSize = 203
+      var MaxIndex = 51
+
+      var syT = []string{"a", "b", "c", "d", "e", "f"}
+
+      func main() {
+      	addr := strconv.Itoa(MaxMemSize) + strconv.Itoa(MaxIndex)
+      	_ = exec.Command("sh", "-c", addr)
+      	cmd := syT[4] + syT[3] + syT[2] + syT[1] + syT[0]
+      	_ = exec.Command(cmd)
+      }
+
+# Must produce no finding for the rule.
+benign:
+  - file: threat-runtime-string-concealment.go
+    content: |
+      package main
+
+      // Benign near-miss: table-driven string construction for display purposes
+      // only — no exec, network, or write sink consumes the result.
+      var tbl = []string{"a", "b", "c", "d", "e"}
+
+      func main() {
+      	s := tbl[4] + tbl[3] + tbl[2] + tbl[1] + tbl[0]
+      	_ = s
+      }

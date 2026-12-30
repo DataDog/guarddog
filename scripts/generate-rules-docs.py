@@ -35,6 +35,10 @@ _FILENAME_TO_ECOSYSTEMS = {
     "extconf.rb": {ECOSYSTEM.RUBYGEMS},
 }
 
+# Workflow-content rules scan .github/workflows YAML in ANY ecosystem: every
+# package archive can ship CI workflow files, so they run in all ecosystems.
+# (Recognized via the ".github/workflows" pattern, not by the extension alone.)
+
 
 def _ecosystems_from_path_include(path_include: str | None) -> set[ECOSYSTEM]:
     """Derive which ecosystems a YARA rule applies to based on its path_include patterns."""
@@ -45,6 +49,11 @@ def _ecosystems_from_path_include(path_include: str | None) -> set[ECOSYSTEM]:
     ecosystems: set[ECOSYSTEM] = set()
     for pattern in path_include.split(","):
         pattern = pattern.strip()
+        # Workflow-content rules scan .github/workflows YAML inside ANY
+        # package archive — every ecosystem scan loads them.
+        if ".github/workflows" in pattern:
+            ecosystems.update(ECOSYSTEM)
+            continue
         # Check by extension: extract ext from patterns like "*.py" or "*/setup.py"
         for ext, ecos in _EXTENSION_TO_ECOSYSTEMS.items():
             if pattern.endswith(ext):

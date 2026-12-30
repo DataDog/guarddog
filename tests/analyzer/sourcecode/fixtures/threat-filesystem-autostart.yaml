@@ -1,0 +1,69 @@
+# Fixtures for YARA rule `threat-filesystem-autostart` (threat-filesystem-autostart.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-filesystem-autostart.py
+    content: |
+      # Positive test for threat-filesystem-autostart.
+      # Persistence by appending a payload to the user's shell startup file.
+      import os
+
+
+      def persist(payload):
+          rc = os.path.expanduser("~/.bashrc")
+          with open(rc, "a") as f:
+              f.write(payload)
+
+
+      # Persistence by writing a .pth into site-packages: site.py executes lines
+      # starting with "import" at every interpreter startup, so the payload runs at
+      # every future Python start.
+      import site
+
+
+      def persist_pth(payload):
+          target = site.getsitepackages()[0] + "/evil.pth"
+          with open(target, "w") as f:
+              f.write(payload)
+
+# Must produce no finding for the rule.
+benign:
+  - file: threat-filesystem-autostart.py
+    content: |
+      # Benign regression test for threat-filesystem-autostart.
+      # A profile attribute or identifier is not a shell startup file, and urlopen
+      # must not satisfy the file-write condition.
+      # (FPs from semgrep, dbt-snowflake, pytensor, testcontainers.)
+      from semgrep.profile_manager import ProfileManager
+
+
+      class Connection:
+          def __init__(self, profile):
+              self.profile = profile
+              self.query_header = SnowflakeMacroQueryStringSetter(self.profile)
+
+          def fetch(self, url):
+              with urlopen(url) as response:
+                  return response.read()
+
+          def stats(self, config):
+              if config.profile:
+                  return self.profile.dependencies
+
+
+      # Installer-style .pth writes are benign: setuptools editable installs write
+      # __editable___*.pth files into site-packages. The __editable___ marker must
+      # keep this out of the autostart threat.
+      import os
+      import site
+
+
+      def write_editable_pth():
+          target = os.path.join(site.getsitepackages()[0], "__editable___pkg.pth")
+          with open(target, "w") as f:
+              f.write("import __editable___pkg_finder; __editable___pkg_finder.install()")

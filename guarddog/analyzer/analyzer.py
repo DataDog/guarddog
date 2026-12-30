@@ -404,6 +404,11 @@ class Analyzer:
         issues = 0
 
         rule_results: defaultdict[str, list[dict]] = defaultdict(list)
+        # Per-rule set of already-reported "file:line" locations. Deduplicating by
+        # location (rather than identical snippets) keeps legitimate repeats of the
+        # same pattern in different files, while collapsing multiple string hits
+        # that land on the same line.
+        seen_locations: defaultdict[str, set[str]] = defaultdict(set)
 
         rules_path = {
             rule_name: os.path.join(SOURCECODE_RULES_PATH, f"{rule_name}.yar")
@@ -447,21 +452,21 @@ class Analyzer:
                     if rule_obj and hasattr(rule_obj, "path_exclude")
                     else None
                 )
+                helpers = set()
+                if rule_obj and rule_obj.evidence_helpers:
+                    helpers = {
+                        name.strip()
+                        for name in rule_obj.evidence_helpers.split(",")
+                        if name.strip()
+                    }
+                consumer_name = rule_name.replace("-", "_")
 
                 hits_found = 0
-                should_stop = False
 
                 for root, dirs, files in os.walk(path):
-                    if should_stop:
-                        break
-
-                    # Sort for deterministic max_hits results across machines (#828)
                     dirs.sort()
 
                     for f in sorted(files):
-                        if should_stop:
-                            break
-
                         scan_file_target_abspath = os.path.join(root, f)
                         scan_file_target_relpath = os.path.relpath(
                             scan_file_target_abspath, path
@@ -496,6 +501,12 @@ class Analyzer:
                         # External variables let rules scope themselves by ecosystem
                         # and file name (e.g. `ecosystem == "pypi"`). Values are
                         # supplied per file at match time.
+                        # max_hits is enforced per (rule, file): a cap reached in one
+                        # file stops that file only, so evidence in a later file
+                        # (e.g. the payload file after benign vendor files) is
+                        # still collected.
+                        file_hits = 0
+                        stop_file = False
                         matches = scan_rule.match(
                             scan_file_target_abspath,
                             externals={
@@ -504,9 +515,19 @@ class Analyzer:
                             },
                         )
 
+                        # Helpers are public so their strings can be reported,
+                        # but their evidence belongs to the declaring consumer
+                        # only when that consumer's condition matched this file.
+                        consumer_matched = any(m.rule == consumer_name for m in matches)
                         for m in matches:
+                            if m.rule in helpers and not consumer_matched:
+                                continue
+                            if stop_file:
+                                break
 
                             for s in m.strings:
+                                if stop_file:
+                                    break
                                 for i in s.instances:
                                     # Convert byte offset to line number for better readability
                                     line_number = self.get_line_number_from_offset(
@@ -555,32 +576,31 @@ class Analyzer:
                                         ),
                                     }
 
-                                    # since yara can match the multiple times in the same file
-                                    # leading to finding several times the same word or pattern
-                                    # this dedup the matches
-                                    if [
-                                        f
-                                        for f in rule_results[rule_name]
-                                        if finding["code"] == f["code"]
-                                    ]:
+                                    # this deduplicates by source location: the same
+                                    # file:line reported once per rule, while equal
+                                    # snippets in different files are both kept
+                                    if finding["location"] in seen_locations[rule_name]:
                                         continue
+                                    seen_locations[rule_name].add(finding["location"])
 
-                                    issues += len(m.strings)
+                                    # one issue per RECORDED finding: the
+                                    # previous len(m.strings) count inflated the
+                                    # metric once per string instance
+                                    issues += 1
                                     rule_results[rule_name].append(finding)
+                                    file_hits += 1
                                     hits_found += 1
 
-                                    # Check if we've reached max_hits
-                                    if max_hits is not None and hits_found >= max_hits:
-                                        should_stop = True
+                                    # Check if we've reached max_hits for this file
+                                    if max_hits is not None and file_hits >= max_hits:
+                                        stop_file = True
                                         log.debug(
-                                            f"Rule {rule_name}.yar reached max_hits={max_hits}, stopping scan"
+                                            f"Rule {rule_name}.yar reached max_hits={max_hits} "
+                                            f"in {scan_file_target_relpath}, continuing with next file"
                                         )
                                         break
 
-                                if should_stop:
-                                    break
-
-                            if should_stop:
+                            if stop_file:
                                 break
 
                 elapsed_time = time.time() - start_time

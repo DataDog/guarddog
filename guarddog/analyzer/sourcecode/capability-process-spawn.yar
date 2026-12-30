@@ -69,5 +69,16 @@ rule capability_process_spawn
         $rb_module_eval = /\bmodule_eval\s*\(/ nocase
 
     condition:
-        any of them
+        // Each language's patterns only run on that language's files. Go call
+        // syntax stays scoped to Go modules, and Python/JS/Ruby/Rust patterns
+        // (e.g. a bare `fetch(`) would misfire on Go identifiers. Non-Go files are
+        // always scanned with their own arms, so a helper script shipped inside a
+        // Go module is still covered and a Go-looking substring cannot hide it.
+        (not (filename matches /\.go$/) and any of ($js_*, $py_*, $rb_*, $rs_*)) or
+        (
+            ecosystem == "go" and filename matches /\.go$/ and
+            (
+                any of ($go_*)
+            )
+        )
 }

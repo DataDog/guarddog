@@ -1,0 +1,52 @@
+# Fixtures for YARA rule `capability-filesystem-write` (capability-filesystem-write.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: capability-filesystem-write.go
+    content: |
+      package main
+
+      import (
+      	"os"
+      	"path/filepath"
+      )
+
+      // Positive fixture for capability-filesystem-write: real Go write calls,
+      // including a bitfield/script-style helper chain.
+      func main() {
+      	_ = os.WriteFile("out.txt", []byte("x"), 0644)
+      	_ = os.MkdirAll("nested/dir", 0755)
+      	f, _ := os.OpenFile("log.txt", os.O_APPEND|os.O_WRONLY, 0600)
+      	f.Close()
+      	_ = filepath.Join("a", "b")
+      }
+  - file: capability-filesystem-write.go-substring-in-python.py
+    content: |
+      # Go side uses os.WriteFile("generated.txt", ...)
+      with open("generated.txt", "w") as fh:
+          fh.write("ok")
+  - file: capability-filesystem-write.helper-in-go-module.py
+    ecosystem: go
+    content: |
+      with open("generated.txt", "w") as fh:
+          fh.write("ok")
+
+# Must produce no finding for the rule.
+benign:
+  - file: capability-filesystem-write.go
+    content: |
+      package main
+
+      import "os"
+
+      // Benign fixture for capability-filesystem-write: imports and comments naming
+      // the write APIs without any write call.
+      func main() {
+      	// os.WriteFile is intentionally not used here.
+      	_ = os.Args
+      }

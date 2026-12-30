@@ -1,6 +1,4 @@
-// Private rule for LOLBAS network tools detection
-// These patterns are reused across multiple threat and capability rules
-// Patterns require invocation context: flags, URLs, or IP/host arguments
+// Invocation context reduces matches on tool names mentioned as ordinary text.
 
 rule lolbas_net
 {

@@ -10,6 +10,7 @@ rule threat_process_sysinfo
         mitre_tactics = "collection"
         specificity = "medium"
         sophistication = "low"
+        evidence_helpers = "lolbas_sysinfo"
 
         max_hits = 5
         path_include = "*.py,*.pyx,*.pyi,*.pth,*.js,*.ts,*.jsx,*.tsx,*.mjs,*.cjs"

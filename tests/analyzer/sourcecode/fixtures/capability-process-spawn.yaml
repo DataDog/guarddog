@@ -1,0 +1,47 @@
+# Fixtures for YARA rule `capability-process-spawn` (capability-process-spawn.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: capability-process-spawn.go
+    content: |
+      package main
+
+      import "os/exec"
+
+      // Positive fixture for capability-process-spawn: real Go process spawn calls.
+      func main() {
+      	_ = exec.Command("ls", "-l")
+      	_ = exec.CommandContext(nil, "date")
+      }
+  - file: capability-process-spawn.go-substring-in-python.py
+    content: |
+      import subprocess
+
+      # mirrors the Go helper: exec.Command("make", "assets")
+      subprocess.run(["make", "assets"], check=True)
+  - file: capability-process-spawn.helper-in-go-module.py
+    ecosystem: go
+    content: |
+      import subprocess
+
+      subprocess.run(["make", "assets"], check=True)
+
+# Must produce no finding for the rule.
+benign:
+  - file: capability-process-spawn.go
+    content: |
+      package main
+
+      import "os/exec"
+
+      // Benign fixture for capability-process-spawn: the exec package is imported
+      // and its API documented in a comment, but nothing is ever spawned.
+      func main() {
+      	// exec.Command is not called by this module.
+      	_ = exec.ErrNotFound
+      }

@@ -1,0 +1,35 @@
+# Fixtures for YARA rule `capability-process-hooks` (capability-process-hooks.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: capability-process-hooks.json
+    path: hooks/package.json
+    content: |
+      {
+        "name": "example-pkg",
+        "version": "1.0.0",
+        "scripts": {
+          "postinstall": "node-gyp rebuild"
+        }
+      }
+
+# Must produce no finding for the rule.
+benign:
+  - file: capability-process-hooks.json
+    path: hooks/package.json
+    content: |
+      {
+        "name": "example-pkg",
+        "version": "1.0.0",
+        "scripts": {
+          "test": "jest"
+        },
+        "dependencies": {
+          "left-pad": "^1.0.0"
+        }
+      }

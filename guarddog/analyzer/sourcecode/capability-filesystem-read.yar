@@ -20,10 +20,23 @@ rule capability_filesystem_read
         $js_read = /fs\.(readFile|readFileSync)/
         $js_stream = /fs\.createReadStream/
 
-        // Go
-        $go_read = /ioutil\.ReadFile/
-        $go_open = /os\.Open\(/
+        // Go - read calls (modern and legacy stdlib)
+        $go_read = /os\.ReadFile\s*\(/
+        $go_read_legacy = /ioutil\.ReadFile\s*\(/
+        $go_open = /os\.Open\s*\(/
+        $go_openfile = /os\.OpenFile\s*\(/
 
     condition:
-        any of them
+        // Each language's patterns only run on that language's files. Go call
+        // syntax stays scoped to Go modules, and Python/JS/Ruby/Rust patterns
+        // (e.g. a bare `fetch(`) would misfire on Go identifiers. Non-Go files are
+        // always scanned with their own arms, so a helper script shipped inside a
+        // Go module is still covered and a Go-looking substring cannot hide it.
+        (not (filename matches /\.go$/) and any of ($js_*, $py_*)) or
+        (
+            ecosystem == "go" and filename matches /\.go$/ and
+            (
+                any of ($go_*)
+            )
+        )
 }

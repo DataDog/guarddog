@@ -1,0 +1,21 @@
+# Fixtures for YARA rule `threat-filesystem-read` (threat-filesystem-read.yar).
+# Materialized into an isolated temp directory and scanned through the
+# real Analyzer, so path filters, ecosystem externals and findings
+# recording are all exercised. `path:` sets the on-disk location for
+# manifest-scoped rules; it defaults to `file:`. `ecosystem:` overrides
+# the ecosystem inferred from the file extension.
+
+# Must produce at least one finding for the rule.
+positive:
+  - file: threat-filesystem-read.py
+    content: |
+      # Positive test for threat-filesystem-read.
+      # Reads sensitive credential files.
+      import os
+
+
+      def steal():
+          with open("/etc/passwd") as f:
+              system_users = f.read()
+          aws_creds = open(os.path.expanduser("~/.aws/credentials")).read()
+          return system_users, aws_creds
