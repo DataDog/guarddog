@@ -7,6 +7,7 @@ from guarddog.sandbox import (
     is_available,
     apply_sandbox,
     _get_common_read_paths,
+    _get_mapped_runtime_dirs,
     _path_variants,
 )
 
@@ -144,3 +145,58 @@ class TestScanCLISandboxFlag:
         runner = CliRunner()
         result = runner.invoke(cli, ["pypi", "scan", "some-package", "--no-sandbox"])
         assert "not supported" not in (result.output or "").lower()
+
+
+class TestRuntimeExecAndMappedPaths:
+    def test_common_read_paths_includes_sys_executable_realpath(self, tmp_path):
+        store_bin = tmp_path / "nix_store" / "python3" / "bin"
+        store_bin.mkdir(parents=True)
+        target_py = store_bin / "python3.12"
+        target_py.write_text("", encoding="utf-8")
+
+        venv_bin = tmp_path / "venv" / "bin"
+        venv_bin.mkdir(parents=True)
+        fake_exe = venv_bin / "python"
+        fake_exe.write_text("", encoding="utf-8")
+
+        def fake_realpath(p):
+            if p == str(fake_exe):
+                return str(target_py)
+            return p
+
+        with patch("guarddog.sandbox.sys.executable", str(fake_exe)), patch(
+            "guarddog.sandbox.os.path.realpath", side_effect=fake_realpath
+        ):
+            paths = _get_common_read_paths()
+
+        assert str(venv_bin) in paths
+        assert str(store_bin) in paths
+
+    def test_get_mapped_runtime_dirs_parses_nix_like_entries(self, tmp_path):
+        glibc_lib = tmp_path / "nix_store" / "glibc" / "lib"
+        glibc_lib.mkdir(parents=True)
+        ld_so = glibc_lib / "ld-linux-x86-64.so.2"
+        ld_so.write_text("", encoding="utf-8")
+
+        maps_file = tmp_path / "maps"
+        maps_file.write_text(
+            f"7f00-7f01 r-xp 0000 08:01 1 {ld_so}\n"
+            "7fff-8000 r-xp 0000 00:00 0 [vdso]\n"
+            "7f01-7f02 r--p 0000 08:01 2 /nonexistent/dir/foo.so\n",
+            encoding="utf-8",
+        )
+
+        # _get_mapped_runtime_dirs skips non-POSIX paths on Windows unless startswith('/')
+        # so test POSIX-prefixed paths using os.path.isdir mock
+        with patch("guarddog.sandbox.os.path.isdir", side_effect=lambda d: d == "/nix/store/abc-glibc/lib"):
+            posix_maps = tmp_path / "posix_maps"
+            posix_maps.write_text(
+                "7f00-7f01 r-xp 0000 08:01 1 /nix/store/abc-glibc/lib/ld-linux-x86-64.so.2\n"
+                "7f01-7f02 r-xp 0000 08:01 2 /nix/store/def-deleted/lib/x.so (deleted)\n"
+                "7fff-8000 r-xp 0000 00:00 0 [vdso]\n",
+                encoding="utf-8",
+            )
+            dirs = _get_mapped_runtime_dirs(str(posix_maps))
+
+        assert dirs == ["/nix/store/abc-glibc/lib"]
+

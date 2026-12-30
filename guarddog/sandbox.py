@@ -133,6 +133,32 @@ def _path_variants(path: str) -> list[str]:
     return variants
 
 
+def _get_mapped_runtime_dirs(maps_path: str = "/proc/self/maps") -> list[str]:
+    """Return parent dirs of shared libraries/interpreters mapped into this process.
+
+    On NixOS/Guix or custom-prefix builds, the dynamic linker (e.g.
+    /nix/store/...-glibc-.../lib/ld-linux-x86-64.so.2) and runtime libs live
+    outside /usr and /lib. Reading /proc/self/maps on Linux captures those
+    exact directories without hardcoding store paths or spawning subprocesses.
+    """
+    dirs: set[str] = set()
+    try:
+        with open(maps_path, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                parts = line.strip().split(None, 5)
+                if len(parts) < 6:
+                    continue
+                mapped_path = parts[5]
+                if not mapped_path.startswith("/") or mapped_path.endswith(" (deleted)"):
+                    continue
+                parent = os.path.dirname(mapped_path)
+                if os.path.isdir(parent):
+                    dirs.add(parent)
+    except OSError:
+        return []
+    return list(dirs)
+
+
 def _get_common_read_paths() -> list[str]:
     """Paths that always need READ access for Python + system libs + guarddog rules."""
     paths: set[str] = set()
@@ -145,11 +171,16 @@ def _get_common_read_paths() -> list[str]:
     candidates = [
         sys.prefix,
         sys.base_prefix,
+        sys.exec_prefix,
+        sys.base_exec_prefix,
+        os.path.dirname(sys.executable),
+        os.path.dirname(os.path.realpath(sys.executable)),
         "/usr",
         "/lib",
         "/opt/homebrew",
         "/opt/local",
     ]
+    candidates.extend(_get_mapped_runtime_dirs())
 
     # SSL certificate directories: pygit2 initializes OpenSSL at import time and
     # reads the system CA bundle. On Linux (Landlock), only explicitly listed paths
