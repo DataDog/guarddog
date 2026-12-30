@@ -131,3 +131,20 @@ def test_npm_requirements_scanner_includes_dev_dependencies_when_enabled(monkeyp
     dependency_names = {dependency.name for dependency in result}
     assert "express" in dependency_names
     assert "joi" in dependency_names
+
+
+def test_npm_requirements_scanner_includes_optional_dependencies(monkeypatch):
+    monkeypatch.setattr(
+        npm_project_scanner, "NPM_INCLUDE_DEV_DEPENDENCIES", False
+    )
+    scanner = NPMRequirementsScanner()
+    result = scanner.parse_requirements("""
+    {
+        "optionalDependencies": {
+            "express": "4.x"
+        }
+    }
+    """)
+
+    dependency_names = {dependency.name for dependency in result}
+    assert "express" in dependency_names

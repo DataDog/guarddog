@@ -53,11 +53,16 @@ class NPMRequirementsScanner(ProjectScanner):
         dev_dependencies_attr = (
             package["devDependencies"] if "devDependencies" in package else {}
         )
+        # npm installs optionalDependencies by default
+        optional_dependencies_attr = package.get("optionalDependencies", {})
         raw_requirement_lines = raw_requirements.splitlines()
 
         merged = {}  # type: dict[str, set[str]]
         merged_original_names = {}  # type: dict[str, set[str]]
-        dependency_groups = [dependencies_attr.items()]
+        dependency_groups = [
+            dependencies_attr.items(),
+            optional_dependencies_attr.items(),
+        ]
         if NPM_INCLUDE_DEV_DEPENDENCIES:
             dependency_groups.append(dev_dependencies_attr.items())
 
