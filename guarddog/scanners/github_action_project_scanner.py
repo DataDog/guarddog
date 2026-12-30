@@ -40,12 +40,15 @@ class GitHubAction(TypedDict):
     ref: str
 
 
-def parse_action_from_step(step: GitHubWorkflowStep) -> GitHubAction | None:
+def parse_action_from_step(
+    step: GitHubWorkflowStep | GitHubWorkflowJob,
+) -> GitHubAction | None:
     """
     Parses a step in a GitHub workflow file and returns a GitHub action reference if it exists.
+    A job calling a reusable workflow holds the same kind of reference and is supported too.
 
     Args:
-        step (GitHubWorkflowStep): Step in a GitHub workflow file
+        step (GitHubWorkflowStep | GitHubWorkflowJob): Step or job in a GitHub workflow file
 
     Returns:
         GitHubAction | None: GitHub action reference if it exists, None otherwise
@@ -78,14 +81,18 @@ class GitHubActionDependencyScanner(ProjectScanner):
         dependencies: List[Dependency] = []
 
         for action in actions:
-            name = action["name"]
+            # The whole repository gets scanned whatever the path within it, so group
+            # references by repository to scan each of its versions only once
+            # (e.g. github/codeql-action/init and github/codeql-action/analyze)
+            name = "/".join(action["name"].split("/")[:2])
             version = action["ref"]
+            reference = f"{action['name']}@{version}"
             idx = next(
                 iter(
                     [
                         ix
                         for ix, line in enumerate(raw_requirements.splitlines())
-                        if name in line
+                        if reference in line
                     ]
                 ),
                 0,
@@ -113,19 +120,25 @@ class GitHubActionDependencyScanner(ProjectScanner):
     ) -> List[GitHubAction]:
         """
         Parses a GitHub workflow file and returns a list of 3rd party actions
-        used in the workflow.
+        and reusable workflows used in the workflow.
 
         Args:
             workflow_file (str): Contents of the GitHub workflow file
 
         Returns:
-            List[GitHubAction]: List of 3rd party actions used in the workflow
+            List[GitHubAction]: List of 3rd party actions and reusable workflows
+                used in the workflow
         """
         f: GitHubWorkflowFile = yaml.safe_load(workflow_file)
         actions = []
         for job in f.get("jobs", {}).values():
-            for step in job.get("steps", []):
-                action = parse_action_from_step(step)
+            # A job either runs steps or calls a reusable workflow (`jobs.<id>.uses`)
+            items: List[GitHubWorkflowStep | GitHubWorkflowJob] = [
+                job,
+                *job.get("steps", []),
+            ]
+            for item in items:
+                action = parse_action_from_step(item)
                 if action:
                     actions.append(action)
         return actions

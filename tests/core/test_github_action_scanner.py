@@ -36,6 +36,56 @@ def test_get_git_tarball_url_without_version():
     assert url == "https://api.github.com/repos/actions/checkout/zipball"
 
 
+@pytest.mark.parametrize(
+    "reference,expected_repo",
+    [
+        ("actions/checkout", "actions/checkout"),
+        ("https://github.com/actions/checkout", "actions/checkout"),
+        ("https://github.com/actions/checkout.git", "actions/checkout"),
+        # action in a subdirectory
+        ("github/codeql-action/init", "github/codeql-action"),
+        ("owner/repo/nested/path/to/action", "owner/repo"),
+        # reusable workflow
+        ("owner/repo/.github/workflows/build.yml", "owner/repo"),
+    ],
+)
+def test_get_repo(reference, expected_repo):
+    assert GithubActionScanner()._get_repo(reference) == expected_repo
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "checkout",
+        "owner//action",
+        "github.com/actions/checkout",
+        "https://github.com/actions",
+        "https://github.com/actions/checkout/tree/main",
+        "https://gitlab.com/owner/repo",
+    ],
+)
+def test_get_repo_rejects_invalid_references(reference):
+    with pytest.raises(ValueError):
+        GithubActionScanner()._get_repo(reference)
+
+
+@pytest.mark.parametrize(
+    "reference",
+    ["owner/repo/sub/action", "owner/repo/.github/workflows/build.yml"],
+)
+def test_reference_with_path_downloads_whole_repository(reference, mocker, tmp_path):
+    scanner = GithubActionScanner()
+    download = mocker.patch.object(scanner, "download_compressed")
+
+    scanner.download_and_get_package_info(str(tmp_path), reference, "v1")
+
+    url, archive_path, target_path = download.call_args.args
+    assert url == "https://github.com/owner/repo/archive/v1.zip"
+    # The path of the reference must not turn into nested directories
+    assert os.path.dirname(archive_path) == str(tmp_path)
+    assert os.path.dirname(target_path) == str(tmp_path)
+
+
 def test_download_and_get_github_action_by_url():
     scanner = GithubActionScanner()
     with tempfile.TemporaryDirectory() as tmpdirname:

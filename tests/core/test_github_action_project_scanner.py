@@ -1,5 +1,6 @@
 import os
 import pathlib
+import textwrap
 
 import pytest
 
@@ -121,3 +122,37 @@ def test_githubactions_find_requirements():
 )
 def test_parse_action_from_step(step, expected_action):
     assert parse_action_from_step(step) == expected_action
+
+
+def test_githubactions_parse_references_with_path():
+    workflow = textwrap.dedent("""\
+        name: ci
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: github/codeql-action/init@v3
+              - run: make
+              - uses: github/codeql-action/analyze@v3
+              - uses: github/codeql-action/upload-sarif@v2
+          release:
+            uses: octo-org/shared/.github/workflows/release.yml@v1
+            secrets: inherit
+          local:
+            uses: ./.github/workflows/checks.yml
+    """)
+
+    result = GitHubActionDependencyScanner().parse_requirements(workflow)
+
+    # Both v3 references resolve to the same code, which must be scanned only once
+    found = [
+        (dep.name, version.version, version.location)
+        for dep in result
+        for version in dep.versions
+    ]
+    assert sorted(found) == [
+        ("github/codeql-action", "v2", 10),
+        ("github/codeql-action", "v3", 7),
+        ("octo-org/shared", "v1", 12),
+    ]
