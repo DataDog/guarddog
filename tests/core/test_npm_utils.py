@@ -1,9 +1,40 @@
+import pytest
+
 from guarddog.utils.npm import (
+    get_matched_versions,
     parse_semver,
     precedes_in_release_order,
     published_versions_before,
     resolve_npm_alias,
 )
+
+
+class TestGetMatchedVersions:
+    @pytest.mark.parametrize("invalid_version", ["0.1", "v1.2.0"])
+    def test_skips_unparseable_versions(self, invalid_version):
+        assert get_matched_versions({"1.5.0", invalid_version}, "^1.0.0") == {"1.5.0"}
+
+    def test_skips_legacy_versions_with_leading_zeroes(self):
+        versions = {"0.2.92", "0.3.10", "0.3.00", "0.3.05"}
+        assert get_matched_versions(versions, "^0.3.0") == {"0.3.10"}
+
+    def test_exhaustive_returns_all_valid_matches(self):
+        versions = {"1.0.0", "1.5.0", "2.0.0", "v1.2.0"}
+        assert get_matched_versions(versions, "^1.0.0", exhaustive=True) == {
+            "1.0.0",
+            "1.5.0",
+        }
+
+    def test_unparseable_range_is_returned_verbatim(self):
+        selector = "git+https://example.com/package.git"
+        assert get_matched_versions({"1.5.0"}, selector) == {selector}
+
+    def test_returns_highest_matching_version(self):
+        versions = {"1.9.0", "1.10.0", "2.0.0"}
+        assert get_matched_versions(versions, "^1.0.0") == {"1.10.0"}
+
+    def test_no_matches_returns_empty_set(self):
+        assert get_matched_versions({"2.0.0", "0.1"}, "^1.0.0") == set()
 
 
 class TestParseSemver:
