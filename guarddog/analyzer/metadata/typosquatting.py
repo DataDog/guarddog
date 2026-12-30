@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import time
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from itertools import permutations
 from typing import Optional
@@ -21,8 +22,17 @@ class TyposquatDetector(Detector):
         "attempt: %s"
     )
 
+    # Threshold above which hyphenated permutations grow super-linearly (4! = 24+).
+    # Packages with at most this many components have their permutations indexed directly;
+    # larger packages are matched by component multiset without materializing k! strings.
+    _MAX_INDEXED_COMPONENTS = 3
+
     def __init__(self) -> None:
         self.popular_packages = self._get_top_packages()  # Find top PyPI packages
+        self._indexed_popular_packages: frozenset[str] = frozenset()
+        self._exact_forms: dict[str, set[str]] = {}
+        self._del_index: dict[str, list[tuple[str, str]]] = {}
+        self._perm_buckets: dict[tuple[int, int], list[tuple[str, Counter[str]]]] = {}
         super().__init__(
             name="typosquatting",
             description="Identify packages that are named closely to an highly popular package",
@@ -339,6 +349,100 @@ class TyposquatDetector(Detector):
     def _get_confused_forms(self, package_name) -> list:
         pass
 
+    def _build_lookup_index(self) -> None:
+        """Precompute 1-edit lookup structures for popular packages and derived forms."""
+        exact_forms: dict[str, set[str]] = defaultdict(set)
+        del_index: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        perm_buckets: dict[tuple[int, int], list[tuple[str, Counter[str]]]] = (
+            defaultdict(list)
+        )
+
+        for popular_package in self.popular_packages:
+            forms = {popular_package}
+            forms.update(self._get_confused_forms(popular_package))
+
+            hyphen_count = popular_package.count("-")
+            if 0 < hyphen_count < self._MAX_INDEXED_COMPONENTS:
+                forms.update(self._generate_permutations(popular_package))
+            elif hyphen_count >= self._MAX_INDEXED_COMPONENTS:
+                perm_buckets[(len(popular_package), hyphen_count)].append(
+                    (popular_package, Counter(popular_package.split("-")))
+                )
+
+            for form in forms:
+                exact_forms[form].add(popular_package)
+                for i in range(len(form)):
+                    del_index[form[:i] + form[i + 1 :]].append((form, popular_package))
+
+        self._exact_forms = dict(exact_forms)
+        self._del_index = dict(del_index)
+        self._perm_buckets = dict(perm_buckets)
+        self._indexed_popular_packages = frozenset(self.popular_packages)
+
+    def _matches_any_permutation_within_one_edit(
+        self,
+        query: str,
+        q_counts: Counter[str],
+        target_len: int,
+        target_counts: Counter[str],
+    ) -> bool:
+        """Check whether query is within 1 edit of a hyphen-component permutation."""
+        q_len = len(query)
+        if abs(q_len - target_len) > 1:
+            return False
+
+        if q_len == target_len:
+            if q_len > 0 and q_counts == target_counts:
+                return True
+            for i in range(q_len - 1):
+                swapped = query[:i] + query[i + 1] + query[i] + query[i + 2 :]
+                if Counter(swapped.split("-")) == target_counts:
+                    return True
+        elif q_len == target_len + 1:
+            for i in range(q_len):
+                if Counter((query[:i] + query[i + 1 :]).split("-")) == target_counts:
+                    return True
+            return False
+
+        diff_q = q_counts - target_counts
+        diff_p = target_counts - q_counts
+        nq = sum(diff_q.values())
+        np = sum(diff_p.values())
+
+        if nq == 0 and np == 1 and q_len == target_len - 1:
+            return "" in diff_p
+
+        if nq == 1 and np == 1:
+            return self._is_length_one_edit_away(next(iter(diff_q)), next(iter(diff_p)))
+
+        if nq == 1 and np == 2:
+            qc = next(iter(diff_q))
+            pc1, pc2 = diff_p.elements()
+            if q_len == target_len - 1:
+                return qc == pc1 + pc2 or qc == pc2 + pc1
+            if q_len == target_len and len(qc) == len(pc1) + 1 + len(pc2):
+                return (qc[: len(pc1)] == pc1 and qc[len(pc1) + 1 :] == pc2) or (
+                    qc[: len(pc2)] == pc2 and qc[len(pc2) + 1 :] == pc1
+                )
+
+        if nq == 2 and np == 1 and q_len == target_len:
+            qa, qb = diff_q.elements()
+            pc = next(iter(diff_p))
+            if len(pc) == len(qa) + 1 + len(qb):
+                q_parts = query.split("-")
+                adjacent = set(zip(q_parts, q_parts[1:]))
+                return (
+                    (qa, qb) in adjacent
+                    and pc[: len(qa)] == qa
+                    and pc[len(qa) + 1 :] == qb
+                ) or (
+                    (qb, qa) in adjacent
+                    and pc[: len(qb)] == qb
+                    and pc[len(qb) + 1 :] == qa
+                )
+
+        return False
+
     def get_typosquatted_package(self, package_name) -> list[str]:
         """
         Gets all legitimate packages that a given name
@@ -358,17 +462,52 @@ class TyposquatDetector(Detector):
         if package_name in self.popular_packages:
             return []
 
-        # Go through popular packages and find length one edit typosquats
-        typosquatted = set()
-        for popular_package in self.popular_packages:
-            if self._is_length_one_edit_away(package_name, popular_package):
-                typosquatted.add(popular_package)
+        if self._indexed_popular_packages != self.popular_packages:
+            self._build_lookup_index()
 
-            alternate_popular_names = self._get_confused_forms(popular_package)
-            swapped_popular_names = self._generate_permutations(popular_package)
+        typosquatted: set[str] = set()
+        name_len = len(package_name)
 
-            for name in alternate_popular_names + swapped_popular_names:
-                if self._is_length_one_edit_away(package_name, name):
-                    typosquatted.add(popular_package)
+        # Exact match on non-empty confused/permuted forms, and 1-char deletion from popular forms
+        if name_len > 0:
+            typosquatted.update(self._exact_forms.get(package_name, ()))
+        for _, pkg in self._del_index.get(package_name, ()):
+            typosquatted.add(pkg)
+
+        # Deletion from package_name, same-position substitution, and adjacent character swaps
+        for i in range(name_len):
+            deleted = package_name[:i] + package_name[i + 1 :]
+            typosquatted.update(self._exact_forms.get(deleted, ()))
+            for form, pkg in self._del_index.get(deleted, ()):
+                if (
+                    pkg not in typosquatted
+                    and len(form) == name_len
+                    and form[:i] + form[i + 1 :] == deleted
+                ):
+                    typosquatted.add(pkg)
+
+        for i in range(name_len - 1):
+            swapped = (
+                package_name[:i]
+                + package_name[i + 1]
+                + package_name[i]
+                + package_name[i + 2 :]
+            )
+            typosquatted.update(self._exact_forms.get(swapped, ()))
+
+        # High-hyphen-count packages (k > _MAX_INDEXED_COMPONENTS) matched via counts
+        if self._perm_buckets:
+            hyphen_count = package_name.count("-")
+            q_counts = Counter(package_name.split("-"))
+            for lp in (name_len - 1, name_len, name_len + 1):
+                for hp in (hyphen_count - 1, hyphen_count, hyphen_count + 1):
+                    for pkg, counts in self._perm_buckets.get((lp, hp), ()):
+                        if (
+                            pkg not in typosquatted
+                            and self._matches_any_permutation_within_one_edit(
+                                package_name, q_counts, lp, counts
+                            )
+                        ):
+                            typosquatted.add(pkg)
 
         return list(typosquatted)
