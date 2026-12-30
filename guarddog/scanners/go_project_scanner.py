@@ -87,7 +87,7 @@ class GoDependenciesScanner(ProjectScanner):
             elif line.startswith("require "):
                 parts = line.split()
                 requirements.append(GoRequirement(parts[1], parts[2]))
-            elif line.endswith(")") and is_in_block:
+            elif line == ")" and is_in_block:
                 is_in_block = None
             elif is_in_block == "require" and line != "":
                 parts = line.split()
