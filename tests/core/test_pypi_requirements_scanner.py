@@ -55,3 +55,24 @@ def test_requirements_scanner_on_git_url_packages():
     lookup = next(filter(lambda r: r.name == "requests", result), None)
     assert lookup is not None
     assert len(lookup.versions) == 1
+
+
+def test_sanitize_requirements_strips_comments_and_options():
+    scanner = PypiRequirementsScanner()
+    url = "https://example.com/pkg.tar.gz#sha256=abc"
+
+    assert scanner._sanitize_requirements(
+        [
+            "requests==2.31.0  # pinned",
+            "flask==2.2.2\t# pinned",
+            "django==4.2.0 --hash=sha256:aaaa",
+            "numpy==1.26.0 --hash=sha256:aaaa  # pinned",
+            url,
+        ]
+    ) == [
+        "requests==2.31.0",
+        "flask==2.2.2",
+        "django==4.2.0",
+        "numpy==1.26.0",
+        url,
+    ]
