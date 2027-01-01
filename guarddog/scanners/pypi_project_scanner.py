@@ -45,6 +45,11 @@ class PypiRequirementsScanner(ProjectScanner):
                 sanitized_lines.append("")  # empty line to keep the line number
                 continue
 
+            # Drop trailing comments and per-requirement options (e.g. --hash),
+            # which pip accepts but packaging.Requirement cannot parse. A "#" is
+            # only a comment after whitespace, so URL fragments are kept.
+            line = re.sub(r"\s+(#|--[A-Za-z]).*$", "", line)
+
             if "\\" in line:
                 line = line.replace("\\", "")
 
